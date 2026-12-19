@@ -1,56 +1,69 @@
-# Welcome to your Expo app 👋
+# TripMate
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+TripMate is a mobile travel application built with React Native and Expo.
 
-## Get started
+## Prerequisites
 
-1. Install dependencies
+- Git
+- Node.js
+- npm
+- The Expo Go app for physical-device testing, or an Android/iOS emulator
+
+## Clone and start the app
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/Elkas-Hamza/TripMate.git
+   ```
+
+2. Enter the project directory:
+
+   ```bash
+   cd TripMate
+   ```
+
+3. Install the dependencies:
 
    ```bash
    npm install
    ```
 
-2. Start the app
+4. Start the Expo development server:
 
    ```bash
    npx expo start
    ```
 
-In the output, you'll find options to open the app in a
+5. Open the app using one of the options shown in the terminal:
 
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
+   - Scan the QR code with Expo Go on a physical device.
+   - Press `a` to open it in an Android emulator.
+   - Press `i` to open it in an iOS simulator.
+   - Press `w` to open it in a web browser.
 
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
+## Useful commands
 
-## Get a fresh project
-
-When you're ready, run:
+Lint the project:
 
 ```bash
-npm run reset-project
+npx expo lint
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Start the app for Android:
 
-### Other setup steps
+```bash
+npx expo start --android
+```
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+Start the app for iOS:
 
-## Learn more
+```bash
+npx expo start --ios
+```
 
-To learn more about developing your project with Expo, look at the following resources:
+Start the app in a web browser:
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
-
-## Join the community
-
-Join our community of developers creating universal apps.
-
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+```bash
+npx expo start --web
+```
