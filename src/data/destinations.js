@@ -1,0 +1,61 @@
+export const destinations = [
+  {
+    id: 'kyoto',
+    name: 'Kyoto',
+    country: 'Japon',
+    countryCode: 'JP',
+    capital: 'Tokyo',
+    language: 'Japonais',
+    latitude: 35.0116,
+    longitude: 135.7681,
+    image: null,
+  },
+  {
+    id: 'santorin',
+    name: 'Santorin',
+    country: 'Grèce',
+    countryCode: 'GR',
+    capital: 'Athènes',
+    language: 'Grec',
+    latitude: 36.3932,
+    longitude: 25.4615,
+    image: null,
+  },
+  {
+    id: 'lisbonne',
+    name: 'Lisbonne',
+    country: 'Portugal',
+    countryCode: 'PT',
+    capital: 'Lisbonne',
+    language: 'Portugais',
+    latitude: 38.7223,
+    longitude: -9.1393,
+    image: null,
+  },
+  {
+    id: 'reykjavik',
+    name: 'Reykjavik',
+    country: 'Islande',
+    countryCode: 'IS',
+    capital: 'Reykjavik',
+    language: 'Islandais',
+    latitude: 64.1466,
+    longitude: -21.9426,
+    image: null,
+  },
+  {
+    id: 'chamonix',
+    name: 'Chamonix',
+    country: 'France',
+    countryCode: 'FR',
+    capital: 'Paris',
+    language: 'Français',
+    latitude: 45.9237,
+    longitude: 6.8694,
+    image: null,
+  },
+];
+
+export function getDestination(id) {
+  return destinations.find((destination) => destination.id === id);
+}
