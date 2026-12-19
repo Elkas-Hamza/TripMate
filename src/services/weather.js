@@ -3,10 +3,30 @@ import { toIsoDate } from '../utils/date';
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 
 export async function fetchTripWeather({ latitude, longitude, startDate, endDate }) {
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+
+  const forecastEnd = new Date(today);
+  forecastEnd.setDate(forecastEnd.getDate() + 16);
+
+  const start = new Date(startDate);
+  const end = new Date(endDate);
+  start.setHours(0, 0, 0, 0);
+  end.setHours(0, 0, 0, 0);
+
+  if (start > forecastEnd) {
+    return null;
+  }
+
+  const requestEnd = end > forecastEnd ? forecastEnd : end;
+  if (requestEnd < today) {
+    return null;
+  }
+
   const url =
     `${FORECAST_URL}?latitude=${latitude}&longitude=${longitude}` +
     '&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=auto' +
-    `&start_date=${toIsoDate(startDate)}&end_date=${toIsoDate(endDate)}`;
+    `&start_date=${toIsoDate(start)}&end_date=${toIsoDate(requestEnd)}`;
 
   const response = await fetch(url);
   if (!response.ok) {
