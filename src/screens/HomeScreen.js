@@ -15,7 +15,6 @@ import {
 } from '../data/home';
 import { fetchTripWeather } from '../services/weather';
 import { daysUntil, formatCountdown, formatLongDate, formatTripRange } from '../utils/date';
-import BottomTabBar from '../components/BottomTabBar';
 import DestinationImage from '../components/DestinationImage';
 import FavoriteButton from '../components/FavoriteButton';
 import SectionTitle from '../components/SectionTitle';
@@ -262,8 +261,6 @@ export default function HomeScreen({ navigation }) {
           </View>
         ) : null}
       </ScrollView>
-
-      <BottomTabBar activeKey="explorer" />
     </View>
   );
 }
