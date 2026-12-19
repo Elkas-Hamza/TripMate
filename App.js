@@ -9,6 +9,8 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import { FavoritesProvider } from './src/context/FavoritesContext';
 import HomeScreen from './src/screens/HomeScreen';
 import FavoritesScreen from './src/screens/FavoritesScreen';
+import ExplorerScreen from './src/screens/ExplorerScreen';
+import DestinationDetailScreen from './src/screens/DestinationDetailScreen';
 import PlaceholderScreen from './src/screens/PlaceholderScreen';
 
 const Stack = createNativeStackNavigator();
@@ -23,7 +25,6 @@ const TAB_ICONS = {
   Profil: 'person-outline',
 };
 
-const ExplorerScreen = () => <PlaceholderScreen title="Explorer" />;
 const TripsScreen = () => <PlaceholderScreen title="Mes voyages" />;
 const ItineraryScreen = () => <PlaceholderScreen title="Itinéraire" />;
 const BudgetScreen = () => <PlaceholderScreen title="Budget" />;
@@ -70,6 +71,7 @@ function AppNavigator() {
       >
         <Stack.Screen name="Main" component={MainTabs} />
         <Stack.Screen name="Favoris" component={FavoritesScreen} />
+        <Stack.Screen name="DestinationDetail" component={DestinationDetailScreen} />
       </Stack.Navigator>
     </NavigationContainer>
   );

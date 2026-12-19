@@ -49,12 +49,15 @@ export default function FavoritesScreen({ navigation }) {
             <Ionicons name="heart-outline" size={40} color={theme.textSecondary} />
             <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucune destination enregistrée</Text>
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              Ajoutez une destination à vos favoris depuis l'accueil ou l'exploration.
+              Ajoutez une destination depuis l’accueil ou l’écran Explorer.
             </Text>
           </View>
         }
         renderItem={({ item }) => (
-          <View style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Pressable
+            onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
+            style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
+          >
             <View style={styles.imageWrap}>
               <DestinationImage source={item.image} />
             </View>
@@ -76,7 +79,7 @@ export default function FavoritesScreen({ navigation }) {
                 <Ionicons name="ellipsis-horizontal" size={20} color={theme.textSecondary} />
               </Pressable>
             </View>
-          </View>
+          </Pressable>
         )}
       />
     </View>

@@ -140,7 +140,7 @@ export default function HomeScreen({ navigation }) {
             </View>
             <View style={styles.tripActions}>
               <Pressable style={[styles.primaryButton, { backgroundColor: theme.accent }]}>
-                <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l'itinéraire</Text>
+                <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>
               </Pressable>
               <Pressable style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}>
                 <Text style={[styles.secondaryButtonText, { color: theme.text }]}>Budget</Text>
@@ -204,7 +204,11 @@ export default function HomeScreen({ navigation }) {
           <SectionTitle title="Destinations populaires" actionLabel="Voir tout" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
             {popularDestinations.map((item) => (
-              <View key={item.id} style={[styles.popularCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+              <Pressable
+                key={item.id}
+                onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
+                style={[styles.popularCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+              >
                 <View style={styles.popularImageWrap}>
                   <DestinationImage source={item.image} />
                   <View style={styles.favoriteSlot}>
@@ -217,7 +221,7 @@ export default function HomeScreen({ navigation }) {
                     {item.country} ({item.countryCode})
                   </Text>
                 </View>
-              </View>
+              </Pressable>
             ))}
           </ScrollView>
         </View>
