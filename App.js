@@ -12,6 +12,9 @@ import FavoritesScreen from './src/screens/FavoritesScreen';
 import ExplorerScreen from './src/screens/ExplorerScreen';
 import DestinationDetailScreen from './src/screens/DestinationDetailScreen';
 import PlaceholderScreen from './src/screens/PlaceholderScreen';
+import ItineraryScreen from './src/screens/ItineraryScreen';
+import BudgetScreen from './src/screens/BudgetScreen';
+import { TripPlanningProvider } from './src/context/TripPlanningContext';
 
 const Stack = createNativeStackNavigator();
 const Tab = createBottomTabNavigator();
@@ -26,8 +29,6 @@ const TAB_ICONS = {
 };
 
 const TripsScreen = () => <PlaceholderScreen title="Mes voyages" />;
-const ItineraryScreen = () => <PlaceholderScreen title="Itinéraire" />;
-const BudgetScreen = () => <PlaceholderScreen title="Budget" />;
 const ProfileScreen = () => <PlaceholderScreen title="Profil" />;
 
 function MainTabs() {
@@ -82,7 +83,9 @@ export default function App() {
     <SafeAreaProvider>
       <ThemeProvider>
         <FavoritesProvider>
-          <AppNavigator />
+          <TripPlanningProvider>
+            <AppNavigator />
+          </TripPlanningProvider>
         </FavoritesProvider>
       </ThemeProvider>
     </SafeAreaProvider>
