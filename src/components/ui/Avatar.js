@@ -1,5 +1,5 @@
 import React from 'react';
-import { Image, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../theme/ThemeContext';
 
 export function getInitials(name) {
@@ -12,13 +12,9 @@ export function getInitials(name) {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-export default function Avatar({ uri, name, size = 48, style }) {
+export default function Avatar({ name, size = 48, style }) {
   const { theme } = useTheme();
   const dimensions = { width: size, height: size, borderRadius: size / 2 };
-
-  if (uri) {
-    return <Image source={{ uri }} style={[styles.image, dimensions, style]} resizeMode="cover" />;
-  }
 
   return (
     <View
@@ -42,9 +38,6 @@ export default function Avatar({ uri, name, size = 48, style }) {
 }
 
 const styles = StyleSheet.create({
-  image: {
-    backgroundColor: '#00000010',
-  },
   fallback: {
     alignItems: 'center',
     justifyContent: 'center',

@@ -519,7 +519,7 @@ export default function ItineraryScreen() {
               Rien de prévu pour le Jour {selectedDay}
             </Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              Appuyez sur "+" pour ajouter une visite, un restaurant ou un transport.
+              Appuyez sur « + » pour ajouter une visite, un restaurant ou un transport.
             </Text>
           </View>
         }

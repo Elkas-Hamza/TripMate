@@ -1,12 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Alert } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-
-const STORAGE_KEY_ITEMS = '@tripmate_itinerary_v2';
-const STORAGE_KEY_DAYS = '@tripmate_itinerary_days_v2';
-const STORAGE_KEY_START_DATE = '@tripmate_itinerary_start_date_v2';
-const STORAGE_KEY_EXPENSES = '@tripmate_budget_expenses_v2';
-const STORAGE_KEY_LIMIT = '@tripmate_budget_limit_v2';
+import { useAuth } from './AuthContext';
+import { getPlanning, savePlanning } from '../services/firestore/planning';
 
 // Correspondance entre les types d'activités et les catégories du Budget
 const TYPE_TO_BUDGET_CATEGORY = {
@@ -17,74 +12,121 @@ const TYPE_TO_BUDGET_CATEGORY = {
   leisure: 'Activités',
 };
 
+const DEFAULT_DAYS = [1, 2, 3];
+const DEFAULT_BUDGET_LIMIT = '5000';
+
 const TripPlanningContext = createContext();
 
+function defaultState() {
+  return {
+    days: [...DEFAULT_DAYS],
+    startDate: new Date(),
+    activities: [],
+    expenses: [],
+    budgetLimit: DEFAULT_BUDGET_LIMIT,
+  };
+}
+
 export function TripPlanningProvider({ children }) {
-  const [days, setDays] = useState([1, 2, 3]);
+  const { user } = useAuth();
+  const userId = user?.id ?? null;
+
+  // Remonte le provider interne quand l'utilisateur change pour repartir des valeurs par défaut.
+  return (
+    <TripPlanningProviderInner key={userId ?? 'guest'} userId={userId}>
+      {children}
+    </TripPlanningProviderInner>
+  );
+}
+
+function TripPlanningProviderInner({ userId, children }) {
+  const [days, setDays] = useState(DEFAULT_DAYS);
   const [startDate, setStartDate] = useState(new Date());
   const [activities, setActivities] = useState([]);
   const [expenses, setExpenses] = useState([]);
-  const [budgetLimit, setBudgetLimit] = useState('5000');
-  const [isLoaded, setIsLoaded] = useState(false);
+  const [budgetLimit, setBudgetLimit] = useState(DEFAULT_BUDGET_LIMIT);
+  const [loadedUserId, setLoadedUserId] = useState(null);
 
-  // Chargement initial depuis AsyncStorage
+  // Chargement initial depuis Firestore à chaque connexion
   useEffect(() => {
-    const loadAll = async () => {
+    if (!userId) return undefined;
+    let active = true;
+
+    (async () => {
       try {
-        const [savedItems, savedDays, savedStartDate, savedExpenses, savedLimit] =
-          await Promise.all([
-            AsyncStorage.getItem(STORAGE_KEY_ITEMS),
-            AsyncStorage.getItem(STORAGE_KEY_DAYS),
-            AsyncStorage.getItem(STORAGE_KEY_START_DATE),
-            AsyncStorage.getItem(STORAGE_KEY_EXPENSES),
-            AsyncStorage.getItem(STORAGE_KEY_LIMIT),
-          ]);
+        const saved = await getPlanning(userId);
+        if (!active) return;
 
-        if (savedItems) setActivities(JSON.parse(savedItems));
-        if (savedDays) {
-          const parsedDays = JSON.parse(savedDays);
-          if (Array.isArray(parsedDays) && parsedDays.length > 0) setDays(parsedDays);
+        if (saved) {
+          if (Array.isArray(saved.days) && saved.days.length > 0) {
+            setDays(saved.days);
+          } else {
+            setDays(DEFAULT_DAYS);
+          }
+
+          if (saved.startDate) {
+            const parsedStartDate = new Date(saved.startDate);
+            setStartDate(
+              Number.isNaN(parsedStartDate.getTime()) ? new Date() : parsedStartDate
+            );
+          } else {
+            setStartDate(new Date());
+          }
+
+          setActivities(Array.isArray(saved.activities) ? saved.activities : []);
+          setExpenses(Array.isArray(saved.expenses) ? saved.expenses : []);
+          setBudgetLimit(
+            typeof saved.budgetLimit === 'string'
+              ? saved.budgetLimit
+              : String(saved.budgetLimit ?? DEFAULT_BUDGET_LIMIT)
+          );
+        } else {
+          const initial = defaultState();
+          setDays(initial.days);
+          setStartDate(initial.startDate);
+          setActivities(initial.activities);
+          setExpenses(initial.expenses);
+          setBudgetLimit(initial.budgetLimit);
         }
-        if (savedStartDate) {
-          const d = new Date(savedStartDate);
-          if (!isNaN(d.getTime())) setStartDate(d);
+      } catch (error) {
+        console.warn('Chargement des données de voyage Firestore impossible', error);
+        if (active) {
+          const initial = defaultState();
+          setDays(initial.days);
+          setStartDate(initial.startDate);
+          setActivities(initial.activities);
+          setExpenses(initial.expenses);
+          setBudgetLimit(initial.budgetLimit);
+          Alert.alert('Erreur', 'Impossible de charger les données du voyage.');
         }
-        if (savedExpenses) setExpenses(JSON.parse(savedExpenses));
-        if (savedLimit) setBudgetLimit(savedLimit);
-      } catch (e) {
-        Alert.alert('Erreur', 'Impossible de charger les données du voyage.');
       } finally {
-        setIsLoaded(true);
+        if (active) setLoadedUserId(userId);
       }
+    })();
+
+    return () => {
+      active = false;
     };
-    loadAll();
-  }, []);
+  }, [userId]);
 
-  // Sauvegarde automatique après chargement initial
+  // Sauvegarde automatique dans Firestore après chargement initial (débounce)
   useEffect(() => {
-    if (!isLoaded) return;
-    AsyncStorage.setItem(STORAGE_KEY_ITEMS, JSON.stringify(activities)).catch(() => {});
-  }, [activities, isLoaded]);
+    if (!userId || loadedUserId !== userId) return undefined;
 
-  useEffect(() => {
-    if (!isLoaded) return;
-    AsyncStorage.setItem(STORAGE_KEY_DAYS, JSON.stringify(days)).catch(() => {});
-  }, [days, isLoaded]);
+    const timer = setTimeout(() => {
+      savePlanning(userId, {
+        days,
+        startDate: startDate.toISOString(),
+        activities,
+        expenses,
+        budgetLimit,
+      }).catch((saveError) => {
+        console.warn('Sauvegarde Firestore des données de voyage impossible', saveError);
+      });
+    }, 400);
 
-  useEffect(() => {
-    if (!isLoaded) return;
-    AsyncStorage.setItem(STORAGE_KEY_START_DATE, startDate.toISOString()).catch(() => {});
-  }, [startDate, isLoaded]);
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    AsyncStorage.setItem(STORAGE_KEY_EXPENSES, JSON.stringify(expenses)).catch(() => {});
-  }, [expenses, isLoaded]);
-
-  useEffect(() => {
-    if (!isLoaded) return;
-    AsyncStorage.setItem(STORAGE_KEY_LIMIT, budgetLimit).catch(() => {});
-  }, [budgetLimit, isLoaded]);
+    return () => clearTimeout(timer);
+  }, [days, startDate, activities, expenses, budgetLimit, loadedUserId, userId]);
 
   // Synchroniser une activité vers les dépenses du Budget
   const syncActivityExpense = (activity) => {

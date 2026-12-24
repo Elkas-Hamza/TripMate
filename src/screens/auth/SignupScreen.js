@@ -42,9 +42,11 @@ export default function SignupScreen({ navigation }) {
     } catch (error) {
       if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
         setErrors(error.fieldErrors);
+      } else if (error.code === AUTH_ERRORS.CONFIGURATION) {
+        setFormError(error.message);
       } else if (error.code !== AUTH_ERRORS.EMAIL_TAKEN) {
         console.warn('Inscription impossible', error);
-        setFormError('Inscription impossible pour le moment. Réessayez.');
+        setFormError(error.message || 'Inscription impossible pour le moment. Réessayez.');
       }
     } finally {
       setSubmitting(false);

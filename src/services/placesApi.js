@@ -34,7 +34,7 @@ export async function searchPlaces(query) {
         longitude,
       };
     });
-  } catch (e) {
+  } catch {
     return [];
   }
 }
@@ -80,7 +80,7 @@ export async function reverseGeocode(latitude, longitude) {
       latitude,
       longitude,
     };
-  } catch (e) {
+  } catch {
     return {
       place: 'Lieu sélectionné',
       city: '',

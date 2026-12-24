@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Platform,
@@ -8,7 +8,6 @@ import {
   Text,
   View,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
 import { useBottomTabBarHeight } from '@react-navigation/bottom-tabs';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
@@ -66,7 +65,6 @@ function ProfileForm({ user }) {
   const [fullName, setFullName] = useState(user.fullName ?? '');
   const [phoneNumber, setPhoneNumber] = useState(user.phoneNumber ?? '');
   const [bio, setBio] = useState(user.bio ?? '');
-  const [profilePicture, setProfilePicture] = useState(user.profilePicture ?? null);
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [saved, setSaved] = useState(false);
@@ -84,32 +82,7 @@ function ProfileForm({ user }) {
   const isDirty =
     fullName.trim() !== (user.fullName ?? '').trim() ||
     phoneNumber.trim() !== (user.phoneNumber ?? '').trim() ||
-    bio.trim() !== (user.bio ?? '').trim() ||
-    (profilePicture ?? null) !== (user.profilePicture ?? null);
-
-  const pickImage = useCallback(async () => {
-    setFormError(null);
-    try {
-      const permission = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!permission.granted) {
-        setFormError('Autorisez l’accès à vos photos pour choisir une image.');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.7,
-      });
-      if (!result.canceled && result.assets?.length > 0) {
-        setProfilePicture(result.assets[0].uri);
-        setSaved(false);
-      }
-    } catch (error) {
-      console.warn('Sélection d’image impossible', error);
-      setFormError('Impossible d’ouvrir la galerie pour le moment.');
-    }
-  }, []);
+    bio.trim() !== (user.bio ?? '').trim();
 
   const handleSave = async () => {
     if (saving) return;
@@ -124,7 +97,7 @@ function ProfileForm({ user }) {
     setErrors({});
     setSaving(true);
     try {
-      await updateProfile({ fullName, phoneNumber, bio, profilePicture });
+      await updateProfile({ fullName, phoneNumber, bio });
       setSaved(true);
       if (savedTimer.current) clearTimeout(savedTimer.current);
       savedTimer.current = setTimeout(() => setSaved(false), 3000);
@@ -160,7 +133,7 @@ function ProfileForm({ user }) {
       <Text style={[styles.title, { color: theme.text }]}>Profil</Text>
 
       <View style={styles.identity}>
-        <Avatar uri={profilePicture} name={fullName || user.fullName} size={80} />
+        <Avatar name={fullName || user.fullName} size={80} />
         <Text style={[styles.name, { color: theme.text }]} numberOfLines={1}>
           {user.fullName}
         </Text>
@@ -172,28 +145,6 @@ function ProfileForm({ user }) {
             Membre depuis le {memberSince}
           </Text>
         ) : null}
-        <View style={styles.photoActions}>
-          <Button
-            title="Changer la photo"
-            variant="secondary"
-            size="sm"
-            icon="camera-outline"
-            onPress={pickImage}
-            fullWidth={false}
-          />
-          {profilePicture ? (
-            <Button
-              title="Retirer"
-              variant="ghost"
-              size="sm"
-              onPress={() => {
-                setProfilePicture(null);
-                setSaved(false);
-              }}
-              fullWidth={false}
-            />
-          ) : null}
-        </View>
       </View>
 
       <Card style={styles.card}>
@@ -332,14 +283,6 @@ const styles = StyleSheet.create({
   memberSince: {
     fontSize: 13,
     marginTop: 4,
-  },
-  photoActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    marginTop: 14,
   },
   card: {
     marginBottom: 16,

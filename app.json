@@ -22,17 +22,7 @@
     },
     "plugins": [
       "expo-font",
-      "@react-native-community/datetimepicker",
-      "expo-sqlite",
-      "expo-secure-store",
-      [
-        "expo-image-picker",
-        {
-          "photosPermission": "Autorisez TripMate à accéder à vos photos pour choisir une photo de profil.",
-          "cameraPermission": false,
-          "microphonePermission": false
-        }
-      ]
+      "@react-native-community/datetimepicker"
     ]
   }
 }

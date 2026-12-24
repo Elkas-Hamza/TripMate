@@ -350,7 +350,7 @@ export default function BudgetScreen() {
               Aucune dépense ici
             </Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              Appuyez sur "+" pour enregistrer une dépense.
+              Appuyez sur « + » pour enregistrer une dépense.
             </Text>
           </View>
         }

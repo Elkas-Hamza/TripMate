@@ -4,22 +4,25 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import { getDatabase } from '../database';
 import {
-  createUser,
-  findUserByEmail,
-  findUserById,
-  findUserCredentialsByEmail,
-  updateUser,
-} from '../database/users';
-import { hashPassword, verifyPassword } from '../services/password';
+  createUserWithEmailAndPassword,
+  deleteUser,
+  onAuthStateChanged,
+  signInWithEmailAndPassword,
+  signOut as firebaseSignOut,
+  updateProfile as updateFirebaseProfile,
+} from 'firebase/auth';
+import { getFirebaseAuth } from '../services/firebase';
 import {
-  clearSessionUserId,
-  getSessionUserId,
-  setSessionUserId,
-} from '../services/sessionStorage';
+  createUserProfile,
+  ensureUserProfile,
+  normalizeUser,
+  updateUserProfile,
+} from '../services/firestore/users';
+import { DEFAULT_FAVORITE_IDS, seedFavorites } from '../services/firestore/favorites';
 import {
   validateLogin,
   validateProfile,
@@ -32,6 +35,7 @@ export const AUTH_ERRORS = {
   VALIDATION: 'VALIDATION',
   EMAIL_TAKEN: 'EMAIL_TAKEN',
   INVALID_CREDENTIALS: 'INVALID_CREDENTIALS',
+  CONFIGURATION: 'CONFIGURATION',
   UNKNOWN: 'UNKNOWN',
 };
 
@@ -42,37 +46,132 @@ function authError(code, message, fieldErrors) {
   return error;
 }
 
-function isUniqueConstraintError(error) {
-  return /UNIQUE constraint failed/i.test(String(error?.message || ''));
+function mapFirebaseAuthError(error, context) {
+  const code = error?.code;
+
+  if (code === 'FIREBASE_NOT_CONFIGURED') {
+    return authError(AUTH_ERRORS.CONFIGURATION, error.message);
+  }
+
+  if (context === 'signup') {
+    if (code === 'auth/email-already-in-use') {
+      return authError(AUTH_ERRORS.EMAIL_TAKEN, 'Email déjà utilisé.', {
+        email: 'Un compte existe déjà avec cet email.',
+      });
+    }
+    if (code === 'auth/invalid-email') {
+      return authError(AUTH_ERRORS.VALIDATION, 'Formulaire incomplet.', {
+        email: 'Adresse email invalide.',
+      });
+    }
+    if (code === 'auth/weak-password') {
+      return authError(AUTH_ERRORS.VALIDATION, 'Formulaire incomplet.', {
+        password: 'Le mot de passe est trop faible.',
+      });
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return authError(
+        AUTH_ERRORS.UNKNOWN,
+        'La connexion par email n’est pas activée dans Firebase Authentication.'
+      );
+    }
+  }
+
+  if (context === 'signin') {
+    if (
+      code === 'auth/invalid-credential' ||
+      code === 'auth/wrong-password' ||
+      code === 'auth/user-not-found' ||
+      code === 'auth/invalid-email'
+    ) {
+      return authError(AUTH_ERRORS.INVALID_CREDENTIALS, 'Identifiants incorrects.', {
+        form: 'Email ou mot de passe incorrect.',
+      });
+    }
+    if (code === 'auth/too-many-requests') {
+      return authError(
+        AUTH_ERRORS.UNKNOWN,
+        'Trop de tentatives. Réessayez dans quelques minutes.'
+      );
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return authError(
+        AUTH_ERRORS.UNKNOWN,
+        'La connexion par email n’est pas activée dans Firebase Authentication.'
+      );
+    }
+  }
+
+  if (code === 'auth/network-request-failed') {
+    return authError(
+      AUTH_ERRORS.UNKNOWN,
+      'Connexion Internet requise. Vérifiez votre réseau puis réessayez.'
+    );
+  }
+
+  return authError(AUTH_ERRORS.UNKNOWN, error?.message || 'Une erreur est survenue.');
+}
+
+function fallbackUser(firebaseUser) {
+  return normalizeUser(firebaseUser.uid, {
+    fullName:
+      firebaseUser.displayName ||
+      (firebaseUser.email ? firebaseUser.email.split('@')[0] : 'Voyageur'),
+    email: firebaseUser.email || '',
+    createdAt: firebaseUser.metadata?.creationTime || new Date().toISOString(),
+  });
 }
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [initializing, setInitializing] = useState(true);
+  const signingUpRef = useRef(false);
 
   useEffect(() => {
     let active = true;
-    (async () => {
+    let unsubscribe = () => {};
+    let auth;
+
+    try {
+      auth = getFirebaseAuth();
+    } catch (error) {
+      console.warn('Initialisation Firebase impossible', error);
+      Promise.resolve().then(() => {
+        if (active) setInitializing(false);
+      });
+      return () => {
+        active = false;
+      };
+    }
+
+    unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
+      if (!active) return;
+
+      if (!firebaseUser) {
+        setUser(null);
+        setInitializing(false);
+        return;
+      }
+
+      if (signingUpRef.current) return;
+
       try {
-        const userId = await getSessionUserId();
-        if (!userId) return;
-        const db = await getDatabase();
-        const storedUser = await findUserById(db, userId);
-        if (active) {
-          if (storedUser) {
-            setUser(storedUser);
-          } else {
-            await clearSessionUserId();
-          }
-        }
+        const profile = await ensureUserProfile(firebaseUser.uid, {
+          fullName: fallbackUser(firebaseUser).fullName,
+          email: fallbackUser(firebaseUser).email,
+        });
+        if (active) setUser(profile);
       } catch (error) {
-        console.warn('Restauration de session impossible', error);
+        console.warn('Chargement du profil Firestore impossible', error);
+        if (active) setUser(fallbackUser(firebaseUser));
       } finally {
         if (active) setInitializing(false);
       }
-    })();
+    });
+
     return () => {
       active = false;
+      unsubscribe();
     };
   }, []);
 
@@ -82,30 +181,39 @@ export function AuthProvider({ children }) {
       throw authError(AUTH_ERRORS.VALIDATION, 'Formulaire incomplet.', fieldErrors);
     }
 
-    const db = await getDatabase();
-    const existing = await findUserByEmail(db, email);
-    if (existing) {
-      throw authError(AUTH_ERRORS.EMAIL_TAKEN, 'Email déjà utilisé.', {
-        email: 'Un compte existe déjà avec cet email.',
-      });
-    }
-
-    const passwordHash = await hashPassword(password);
-    let created;
+    signingUpRef.current = true;
     try {
-      created = await createUser(db, { fullName, email, passwordHash });
-    } catch (error) {
-      if (isUniqueConstraintError(error)) {
-        throw authError(AUTH_ERRORS.EMAIL_TAKEN, 'Email déjà utilisé.', {
-          email: 'Un compte existe déjà avec cet email.',
-        });
-      }
-      throw error;
-    }
+      const auth = getFirebaseAuth();
+      const credential = await createUserWithEmailAndPassword(
+        auth,
+        String(email).trim().toLowerCase(),
+        password
+      );
+      const uid = credential.user.uid;
 
-    await setSessionUserId(created.id);
-    setUser(created);
-    return created;
+      try {
+        const profile = await createUserProfile(uid, { fullName, email });
+        await Promise.all([
+          updateFirebaseProfile(credential.user, { displayName: profile.fullName }),
+          seedFavorites(uid, DEFAULT_FAVORITE_IDS).catch((error) => {
+            console.warn('Initialisation des favoris impossible', error);
+          }),
+        ]);
+        setUser(profile);
+        return profile;
+      } catch (error) {
+        try {
+          await deleteUser(credential.user);
+        } catch (cleanupError) {
+          console.warn('Nettoyage du compte Firebase impossible', cleanupError);
+        }
+        throw error;
+      }
+    } catch (error) {
+      throw mapFirebaseAuthError(error, 'signup');
+    } finally {
+      signingUpRef.current = false;
+    }
   }, []);
 
   const signIn = useCallback(async ({ email, password }) => {
@@ -114,25 +222,39 @@ export function AuthProvider({ children }) {
       throw authError(AUTH_ERRORS.VALIDATION, 'Formulaire incomplet.', fieldErrors);
     }
 
-    const db = await getDatabase();
-    const credentials = await findUserCredentialsByEmail(db, email);
-    const valid = credentials ? verifyPassword(password, credentials.passwordHash) : false;
+    try {
+      const auth = getFirebaseAuth();
+      const credential = await signInWithEmailAndPassword(
+        auth,
+        String(email).trim().toLowerCase(),
+        password
+      );
 
-    if (!credentials || !valid) {
-      throw authError(AUTH_ERRORS.INVALID_CREDENTIALS, 'Identifiants incorrects.', {
-        form: 'Email ou mot de passe incorrect.',
-      });
+      let profile;
+      try {
+        profile = await ensureUserProfile(credential.user.uid, {
+          fullName: fallbackUser(credential.user).fullName,
+          email: fallbackUser(credential.user).email,
+        });
+      } catch (error) {
+        console.warn('Chargement du profil Firestore impossible', error);
+        profile = fallbackUser(credential.user);
+      }
+
+      setUser(profile);
+      return profile;
+    } catch (error) {
+      throw mapFirebaseAuthError(error, 'signin');
     }
-
-    const { passwordHash: _passwordHash, ...safeUser } = credentials;
-    await setSessionUserId(safeUser.id);
-    setUser(safeUser);
-    return safeUser;
   }, []);
 
   const signOut = useCallback(async () => {
-    await clearSessionUserId();
-    setUser(null);
+    try {
+      await firebaseSignOut(getFirebaseAuth());
+      setUser(null);
+    } catch (error) {
+      throw mapFirebaseAuthError(error, 'signout');
+    }
   }, []);
 
   const updateProfile = useCallback(
@@ -158,14 +280,30 @@ export function AuthProvider({ children }) {
         phoneNumber: String(nextPhone).trim() || null,
         bio: String(nextBio).trim() || null,
       };
-      if (changes.profilePicture !== undefined) {
-        payload.profilePicture = changes.profilePicture || null;
-      }
 
-      const db = await getDatabase();
-      const updated = await updateUser(db, user.id, payload);
-      setUser(updated);
-      return updated;
+      try {
+        const updated = await updateUserProfile(user.id, payload);
+        if (payload.fullName) {
+          try {
+            const currentUser = getFirebaseAuth().currentUser;
+            if (currentUser) {
+              await updateFirebaseProfile(currentUser, {
+                displayName: payload.fullName,
+              });
+            }
+          } catch (error) {
+            console.warn('Mise à jour du nom Firebase impossible', error);
+          }
+        }
+        setUser(updated);
+        return updated;
+      } catch (error) {
+        console.warn('Mise à jour du profil Firestore impossible', error);
+        throw authError(
+          AUTH_ERRORS.UNKNOWN,
+          'Impossible d’enregistrer les modifications. Vérifiez votre connexion.'
+        );
+      }
     },
     [user]
   );

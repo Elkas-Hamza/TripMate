@@ -36,9 +36,11 @@ export default function LoginScreen({ navigation }) {
     } catch (error) {
       if (error.fieldErrors && Object.keys(error.fieldErrors).length > 0) {
         setErrors(error.fieldErrors);
+      } else if (error.code === AUTH_ERRORS.CONFIGURATION) {
+        setFormError(error.message);
       } else if (error.code !== AUTH_ERRORS.INVALID_CREDENTIALS) {
         console.warn('Connexion impossible', error);
-        setFormError('Connexion impossible pour le moment. Réessayez.');
+        setFormError(error.message || 'Connexion impossible pour le moment. Réessayez.');
       }
     } finally {
       setSubmitting(false);
