@@ -1,18 +1,50 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { darkTheme, lightTheme } from './theme';
+
+const STORAGE_KEY = 'tripmate.theme.mode';
 
 const ThemeContext = createContext(null);
 
 export function ThemeProvider({ children }) {
-  const [mode, setMode] = useState('light');
+  const [mode, setModeState] = useState('light');
+
+  useEffect(() => {
+    let active = true;
+    AsyncStorage.getItem(STORAGE_KEY)
+      .then((stored) => {
+        if (active && (stored === 'light' || stored === 'dark')) {
+          setModeState(stored);
+        }
+      })
+      .catch((error) => {
+        console.warn('Préférence de thème illisible', error);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const setMode = useCallback((nextMode) => {
+    setModeState(nextMode);
+    AsyncStorage.setItem(STORAGE_KEY, nextMode).catch((error) => {
+      console.warn('Impossible d’enregistrer le thème', error);
+    });
+  }, []);
 
   const toggleMode = useCallback(() => {
-    setMode((current) => (current === 'light' ? 'dark' : 'light'));
+    setModeState((current) => {
+      const next = current === 'light' ? 'dark' : 'light';
+      AsyncStorage.setItem(STORAGE_KEY, next).catch((error) => {
+        console.warn('Impossible d’enregistrer le thème', error);
+      });
+      return next;
+    });
   }, []);
 
   const value = useMemo(
-    () => ({ theme: mode === 'light' ? lightTheme : darkTheme, toggleMode }),
-    [mode, toggleMode]
+    () => ({ theme: mode === 'light' ? lightTheme : darkTheme, mode, setMode, toggleMode }),
+    [mode, setMode, toggleMode]
   );
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;

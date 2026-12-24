@@ -1,7 +1,37 @@
+export const sharedTokens = {
+  spacing: {
+    xs: 4,
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 20,
+    xxl: 24,
+    xxxl: 32,
+  },
+  radius: {
+    sm: 8,
+    md: 12,
+    lg: 16,
+    xl: 20,
+    pill: 999,
+  },
+  typography: {
+    title: { fontSize: 26, fontWeight: '700' },
+    heading: { fontSize: 20, fontWeight: '700' },
+    subheading: { fontSize: 17, fontWeight: '600' },
+    body: { fontSize: 15, fontWeight: '400' },
+    bodyStrong: { fontSize: 15, fontWeight: '600' },
+    caption: { fontSize: 13, fontWeight: '400' },
+    label: { fontSize: 13, fontWeight: '600' },
+  },
+};
+
 export const lightTheme = {
+  ...sharedTokens,
   mode: 'light',
   background: '#F7F7F5',
   surface: '#FFFFFF',
+  surfaceAlt: '#EFEFEC',
   border: '#E4E4DF',
   text: '#1A1A1A',
   textSecondary: '#6B6B66',
@@ -11,6 +41,9 @@ export const lightTheme = {
   accentSoftText: '#0F6B5F',
   link: '#0F7A6C',
   heart: '#E53935',
+  danger: '#C62828',
+  dangerSoft: '#FDECEC',
+  success: '#1B7F4B',
   overlay: 'rgba(255, 255, 255, 0.92)',
   chipBorder: '#D9D9D4',
   placeholder: '#E6E8E6',
@@ -18,9 +51,11 @@ export const lightTheme = {
 };
 
 export const darkTheme = {
+  ...sharedTokens,
   mode: 'dark',
   background: '#0E1014',
   surface: '#171A20',
+  surfaceAlt: '#1E222A',
   border: '#272B33',
   text: '#F3F3F1',
   textSecondary: '#9CA3AF',
@@ -30,6 +65,9 @@ export const darkTheme = {
   accentSoftText: '#8EEBD6',
   link: '#2DD4BF',
   heart: '#F05252',
+  danger: '#F87171',
+  dangerSoft: '#3A1D1D',
+  success: '#4ADE80',
   overlay: 'rgba(23, 26, 32, 0.92)',
   chipBorder: '#343A44',
   placeholder: '#232830',
