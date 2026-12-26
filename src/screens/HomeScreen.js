@@ -153,7 +153,10 @@ export default function HomeScreen({ navigation }) {
             <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
               Choisissez vos dates et vos destinations pour commencer.
             </Text>
-            <Pressable style={[styles.primaryButton, { backgroundColor: theme.accent }]}>
+            <Pressable
+              onPress={() => navigation.navigate('CreateTrip')}
+              style={[styles.primaryButton, { backgroundColor: theme.accent }]}
+            >
               <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Nouveau voyage</Text>
             </Pressable>
           </View>

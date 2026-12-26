@@ -4,7 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../theme/ThemeContext';
 import HomeScreen from '../screens/HomeScreen';
 import ExplorerScreen from '../screens/ExplorerScreen';
-import PlaceholderScreen from '../screens/PlaceholderScreen';
+import MyTripsScreen from '../screens/trips/MyTripsScreen';
 import ItineraryScreen from '../screens/ItineraryScreen';
 import BudgetScreen from '../screens/BudgetScreen';
 import ProfileScreen from '../screens/ProfileScreen';
@@ -19,8 +19,6 @@ const TAB_ICONS = {
   Budget: 'wallet-outline',
   Profil: 'person-outline',
 };
-
-const TripsScreen = () => <PlaceholderScreen title="Mes voyages" />;
 
 export default function MainTabs() {
   const { theme } = useTheme();
@@ -41,7 +39,7 @@ export default function MainTabs() {
     >
       <Tab.Screen name="Accueil" component={HomeScreen} />
       <Tab.Screen name="Explorer" component={ExplorerScreen} />
-      <Tab.Screen name="Mes voyages" component={TripsScreen} />
+      <Tab.Screen name="Mes voyages" component={MyTripsScreen} />
       <Tab.Screen name="Itinéraire" component={ItineraryScreen} />
       <Tab.Screen name="Budget" component={BudgetScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} />

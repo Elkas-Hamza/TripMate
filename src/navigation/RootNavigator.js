@@ -8,6 +8,7 @@ import { useAuth } from '../context/AuthContext';
 import MainTabs from './MainTabs';
 import FavoritesScreen from '../screens/FavoritesScreen';
 import DestinationDetailScreen from '../screens/DestinationDetailScreen';
+import CreateTripScreen from '../screens/trips/CreateTripScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import SignupScreen from '../screens/auth/SignupScreen';
 
@@ -44,6 +45,7 @@ export default function RootNavigator() {
             <Stack.Screen name="Main" component={MainTabs} />
             <Stack.Screen name="Favoris" component={FavoritesScreen} />
             <Stack.Screen name="DestinationDetail" component={DestinationDetailScreen} />
+            <Stack.Screen name="CreateTrip" component={CreateTripScreen} />
           </>
         ) : (
           <>
