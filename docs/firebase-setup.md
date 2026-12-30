@@ -79,23 +79,7 @@ service cloud.firestore {
 
 Publish the rules. Each user can only access their own data.
 
-## 4. Seed the shared destination catalog
-
-Trip creation still uses the shared `destinations` catalog in Firestore. To seed the five starter destinations that trip creators can choose from, use a Google Cloud service account with Firestore access:
-
-1. In Google Cloud Console → IAM & Admin → Service Accounts, create a service account for catalog seeding and grant the least required Firestore write role (for example **Cloud Datastore User**). Create and download a JSON key.
-2. Save that file locally outside Git (the repo ignores `*service-account*.json` files), then set its path in `.env` or your shell:
-   ```env
-   GOOGLE_APPLICATION_CREDENTIALS=./firebase-service-account.json
-   ```
-3. Run this once from the project root:
-   ```bash
-   npm run seed:destinations
-   ```
-   The script reads `src/data/destinations.json` and writes each item as `destinations/{id}`. It overwrites matching IDs, so rerunning safely refreshes the starter catalog. Keep the service-account key private; never commit or share it in the repo.
-4. Publish the rules from `firestore.rules`. The catalog is readable by app users and not writable from the client; per-user data remains private.
-
-## 5. Data model
+## 4. Data model
 
 ```
 destinations/{destinationId}
@@ -124,10 +108,10 @@ users/{uid}/enrolledTrips/{tripId}
 - **User-created trips** live in the separate top-level `trips` collection. Every trip has an immutable `ownerId`; only trips with `isPublic: true` appear in Explorer. Owners alone can edit/delete; public trip data is readable to signed-in users.
 - **Enrollment** is an immediate, private record at `users/{uid}/enrolledTrips/{tripId}`. A user can only create/read/delete their own enrollment, and only while the trip is public.
 - Existing trips from `users/{uid}/trips` are copied to the root collection the first time that user's trips are opened, then the old copies are removed after verification.
-- **Trip destination choices** use the shared top-level `destinations` catalog; `src/data/destinations.json` is its seed source and local lookup for other screens.
+- **Trip destination choices** use the shared top-level `destinations` catalog; `src/data/destinations.json` is its local reference data and lookup for other screens.
 - **Theme preference** is stored locally for instant startup and synced to `users/{uid}.themeMode`.
 
-## 6. Sharing the database with the team
+## 5. Sharing the database with the team
 
 All 6 developers share **one Firebase project**, and therefore one Firestore database and one Authentication user pool:
 
@@ -144,7 +128,7 @@ All 6 developers share **one Firebase project**, and therefore one Firestore dat
 
 Optional: if you want a separate test database so development experiments don't touch real users' data, create a second Firebase project (e.g. `tripmate-dev`) and use its config locally, while keeping `tripmate-prod` for the main database.
 
-## 7. Run the app
+## 6. Run the app
 
 ```bash
 npm install
