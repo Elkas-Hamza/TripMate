@@ -1,34 +1,45 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Alert,
+  FlatList,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  FlatList,
-  ScrollView,
-  StyleSheet,
-  Alert,
-  Modal,
-  KeyboardAvoidingView,
-  Platform,
+  View,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useTripPlanning } from '../context/TripPlanningContext';
+import Button from '../components/ui/Button';
+import {
+  BUDGET_CATEGORIES,
+  formatTripDateRange,
+  getBudgetCategoryInfo,
+  getTripBudgetNumber,
+  getTripTotalSpent,
+} from '../utils/tripPlanning';
 
-const CATEGORIES = [
-  { id: 'Transport', icon: 'airplane-outline', color: '#3B82F6' },
-  { id: 'Hôtel', icon: 'bed-outline', color: '#10B981' },
-  { id: 'Nourriture', icon: 'restaurant-outline', color: '#F97316' },
-  { id: 'Activités', icon: 'ticket-outline', color: '#8B5CF6' },
-  { id: 'Autre', icon: 'ellipsis-horizontal-circle-outline', color: '#64748B' },
-];
-
-export default function BudgetScreen() {
+export default function BudgetScreen({ navigation }) {
   const { theme } = useTheme();
+  const insets = useSafeAreaInsets();
   const isDark = theme.mode === 'dark';
 
   const {
+    trips,
+    tripsLoading,
+    tripsError,
+    reloadTrips,
+    selectedTrip,
+    selectedTripId,
+    setSelectedTripId,
     expenses,
     budgetLimit,
     setBudgetLimit,
@@ -38,15 +49,17 @@ export default function BudgetScreen() {
   } = useTripPlanning();
 
   const colors = {
-    bg: theme.background || (isDark ? '#0F172A' : '#F8FAFC'),
-    card: theme.card || theme.tabBar || (isDark ? '#1E293B' : '#FFFFFF'),
-    text: theme.text || (isDark ? '#F1F5F9' : '#0F172A'),
-    textMuted: theme.textSecondary || (isDark ? '#94A3B8' : '#64748B'),
-    border: theme.border || (isDark ? '#334155' : '#E2E8F0'),
-    accent: theme.accent || '#2563EB',
-    inputBg: isDark ? '#0F172A' : '#F1F5F9',
-    danger: '#EF4444',
-    success: '#10B981',
+    bg: theme.background,
+    card: theme.surface || theme.tabBar,
+    text: theme.text,
+    textMuted: theme.textSecondary,
+    border: theme.border,
+    accent: theme.accent,
+    accentSoft: theme.accentSoft,
+    accentSoftText: theme.accentSoftText,
+    inputBg: isDark ? '#0E1014' : '#F1F5F9',
+    danger: theme.danger || '#EF4444',
+    success: theme.success || '#10B981',
   };
 
   const [activeFilter, setActiveFilter] = useState('Toutes');
@@ -59,6 +72,7 @@ export default function BudgetScreen() {
   const [error, setError] = useState('');
 
   const openAddModal = () => {
+    if (!selectedTrip) return;
     setEditingId(null);
     setLabel('');
     setAmount('');
@@ -70,65 +84,81 @@ export default function BudgetScreen() {
   const openEditModal = (item) => {
     setEditingId(item.id);
     setLabel(item.label);
-    setAmount(item.amount.toString());
+    setAmount(String(item.amount));
     setCategory(item.category);
     setError('');
     setModalVisible(true);
   };
 
   const handleSaveExpense = () => {
+    if (!selectedTrip) return;
     const parsedAmount = parseFloat(amount.replace(',', '.'));
     if (!label.trim()) {
       setError('Veuillez saisir un libellé.');
       return;
     }
-    if (isNaN(parsedAmount) || parsedAmount <= 0) {
+    if (Number.isNaN(parsedAmount) || parsedAmount <= 0) {
       setError('Veuillez saisir un montant valide (> 0).');
       return;
     }
 
     if (editingId) {
-      updateExpense(editingId, {
-        label: label.trim(),
-        amount: parsedAmount,
-        category,
-      });
+      updateExpense(
+        editingId,
+        {
+          label: label.trim(),
+          amount: parsedAmount,
+          category,
+        },
+        selectedTrip.id
+      );
     } else {
-      addExpense({
-        label: label.trim(),
-        amount: parsedAmount,
-        category,
-      });
+      addExpense(
+        {
+          label: label.trim(),
+          amount: parsedAmount,
+          category,
+        },
+        selectedTrip.id
+      );
     }
     setModalVisible(false);
   };
 
-  const handleDeleteExpense = (id) => {
-    Alert.alert('Supprimer', 'Supprimer cette dépense ?', [
+  const handleDeleteExpense = (item) => {
+    if (!selectedTrip) return;
+    const message = item.fromItinerary
+      ? 'Supprimer cette dépense ? Le coût estimé sera également retiré de l’activité associée dans l’itinéraire.'
+      : 'Supprimer cette dépense ?';
+    Alert.alert('Supprimer', message, [
       { text: 'Annuler', style: 'cancel' },
       {
         text: 'Supprimer',
         style: 'destructive',
-        onPress: () => deleteExpense(id),
+        onPress: () => deleteExpense(item.id, selectedTrip.id),
       },
     ]);
   };
 
   const totalSpent = useMemo(
-    () => expenses.reduce((sum, item) => sum + item.amount, 0),
+    () =>
+      expenses.reduce((sum, item) => {
+        const value = parseFloat(item?.amount);
+        return sum + (Number.isFinite(value) ? value : 0);
+      }, 0),
     [expenses]
   );
 
-  const numericLimit = parseFloat(budgetLimit) || 0;
+  const numericLimit = parseFloat(String(budgetLimit || '').replace(',', '.')) || 0;
   const remaining = numericLimit - totalSpent;
   const progress = numericLimit > 0 ? Math.min(totalSpent / numericLimit, 1) : 0;
   const percent = numericLimit > 0 ? Math.round((totalSpent / numericLimit) * 100) : 0;
 
   const breakdownByCategory = useMemo(() => {
-    return CATEGORIES.map((cat) => {
+    return BUDGET_CATEGORIES.map((cat) => {
       const sum = expenses
         .filter((e) => e.category === cat.id)
-        .reduce((s, e) => s + e.amount, 0);
+        .reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
       const ratio = totalSpent > 0 ? sum / totalSpent : 0;
       return { ...cat, sum, ratio };
     });
@@ -139,10 +169,8 @@ export default function BudgetScreen() {
     return expenses.filter((e) => e.category === activeFilter);
   }, [expenses, activeFilter]);
 
-  const getCatInfo = (id) => CATEGORIES.find((c) => c.id === id) || CATEGORIES[4];
-
   const renderExpense = ({ item }) => {
-    const cat = getCatInfo(item.category);
+    const cat = getBudgetCategoryInfo(item.category);
     return (
       <TouchableOpacity
         style={[
@@ -161,9 +189,9 @@ export default function BudgetScreen() {
               {item.label}
             </Text>
             {item.fromItinerary ? (
-              <View style={[styles.syncBadge, { backgroundColor: `${colors.accent}20` }]}>
-                <Text style={[styles.syncBadgeText, { color: colors.accent }]}>
-                  Itinéraire
+              <View style={[styles.syncBadge, { backgroundColor: colors.accentSoft }]}>
+                <Text style={[styles.syncBadgeText, { color: colors.accentSoftText }]}>
+                  {item.day ? `Itinéraire • J${item.day}` : 'Itinéraire'}
                 </Text>
               </View>
             ) : null}
@@ -174,9 +202,9 @@ export default function BudgetScreen() {
         </View>
         <View style={styles.expenseRight}>
           <Text style={[styles.expenseAmount, { color: colors.text }]}>
-            -{item.amount.toFixed(0)} DH
+            -{Number(item.amount || 0).toFixed(0)} DH
           </Text>
-          <TouchableOpacity onPress={() => handleDeleteExpense(item.id)}>
+          <TouchableOpacity onPress={() => handleDeleteExpense(item)}>
             <Ionicons name="trash-outline" size={16} color={colors.danger} />
           </TouchableOpacity>
         </View>
@@ -184,15 +212,180 @@ export default function BudgetScreen() {
     );
   };
 
+  if (tripsLoading) {
+    return (
+      <View
+        style={[
+          styles.centerScreen,
+          { backgroundColor: colors.bg, paddingTop: insets.top + 12 },
+        ]}
+      >
+        <ActivityIndicator color={colors.accent} />
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>
+          Chargement des budgets…
+        </Text>
+      </View>
+    );
+  }
+
+  if (tripsError) {
+    return (
+      <View
+        style={[
+          styles.centerScreen,
+          { backgroundColor: colors.bg, paddingTop: insets.top + 12 },
+        ]}
+      >
+        <Ionicons name="cloud-offline-outline" size={40} color={colors.danger} />
+        <Text style={[styles.emptyTitle, { color: colors.text }]}>
+          Impossible de charger vos voyages
+        </Text>
+        <Text style={[styles.stateText, { color: colors.textMuted }]}>
+          Vérifiez votre connexion puis réessayez.
+        </Text>
+        <Button
+          title="Réessayer"
+          icon="refresh-outline"
+          onPress={reloadTrips}
+          style={styles.retryBtn}
+        />
+      </View>
+    );
+  }
+
+  if (!selectedTrip) {
+    return (
+      <View
+        style={[
+          styles.container,
+          { backgroundColor: colors.bg, paddingTop: insets.top + 12 },
+        ]}
+      >
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={[styles.header, { color: colors.text }]}>Budget</Text>
+            <Text style={[styles.subHeader, { color: colors.textMuted }]}>
+              Gérez le budget de chaque voyage
+            </Text>
+          </View>
+        </View>
+
+        <View
+          style={[
+            styles.noTripCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <View style={[styles.noTripIcon, { backgroundColor: colors.accentSoft }]}>
+            <Ionicons name="wallet-outline" size={30} color={colors.accentSoftText} />
+          </View>
+          <Text style={[styles.emptyTitle, { color: colors.text }]}>
+            Aucun voyage sélectionné
+          </Text>
+          <Text style={[styles.stateText, { color: colors.textMuted }]}>
+            Créez d’abord un voyage pour suivre son budget et synchroniser automatiquement
+            les dépenses de son itinéraire.
+          </Text>
+          <Button
+            title="Créer un voyage"
+            icon="add"
+            onPress={() => navigation.navigate('CreateTrip')}
+            style={styles.createTripBtn}
+          />
+        </View>
+      </View>
+    );
+  }
+
   return (
-    <View style={[styles.container, { backgroundColor: colors.bg }]}>
+    <View
+      style={[
+        styles.container,
+        { backgroundColor: colors.bg, paddingTop: insets.top + 12 },
+      ]}
+    >
       <View style={styles.headerRow}>
-        <View>
+        <View style={{ flex: 1 }}>
           <Text style={[styles.header, { color: colors.text }]}>Budget</Text>
           <Text style={[styles.subHeader, { color: colors.textMuted }]}>
-            Suivez vos dépenses de voyage
+            Sélectionnez un voyage pour gérer ses dépenses
           </Text>
         </View>
+
+        <Pressable
+          onPress={() =>
+            navigation.navigate('TripItinerary', { tripId: selectedTrip.id })
+          }
+          accessibilityRole="button"
+          style={[styles.itineraryLinkBtn, { backgroundColor: colors.accentSoft }]}
+        >
+          <Ionicons name="map-outline" size={16} color={colors.accentSoftText} />
+          <Text style={[styles.itineraryLinkText, { color: colors.accentSoftText }]}>
+            Itinéraire
+          </Text>
+        </Pressable>
+      </View>
+
+      {/* Sélecteur de voyage */}
+      <View style={styles.tripSelectorSection}>
+        <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>
+          VOYAGE SÉLECTIONNÉ ({trips.length})
+        </Text>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tripChipsRow}
+        >
+          {trips.map((trip) => {
+            const active = trip.id === selectedTripId;
+            const tripSpent = getTripTotalSpent(trip);
+            const tripBudget = getTripBudgetNumber(trip);
+            return (
+              <TouchableOpacity
+                key={trip.id}
+                onPress={() => {
+                  setSelectedTripId(trip.id);
+                  setActiveFilter('Toutes');
+                }}
+                activeOpacity={0.8}
+                style={[
+                  styles.tripChip,
+                  {
+                    backgroundColor: active ? colors.accent : colors.card,
+                    borderColor: active ? colors.accent : colors.border,
+                  },
+                ]}
+              >
+                <View style={styles.tripChipTop}>
+                  <Ionicons
+                    name="airplane-outline"
+                    size={14}
+                    color={active ? '#FFFFFF' : colors.accent}
+                  />
+                  <Text
+                    style={[
+                      styles.tripChipTitle,
+                      { color: active ? '#FFFFFF' : colors.text },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {trip.title || 'Voyage sans titre'}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.tripChipSub,
+                    { color: active ? 'rgba(255,255,255,0.85)' : colors.textMuted },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tripSpent.toFixed(0)}
+                  {tripBudget > 0 ? ` / ${tripBudget.toFixed(0)}` : ''} DH
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
       </View>
 
       <FlatList
@@ -200,6 +393,7 @@ export default function BudgetScreen() {
         keyExtractor={(item) => item.id}
         renderItem={renderExpense}
         contentContainerStyle={styles.listContent}
+        showsVerticalScrollIndicator={false}
         ListHeaderComponent={
           <>
             <View
@@ -208,24 +402,35 @@ export default function BudgetScreen() {
                 { backgroundColor: colors.card, borderColor: colors.border },
               ]}
             >
-              <View style={styles.limitRow}>
-                <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
-                  Budget total (DH)
-                </Text>
+              <View style={styles.tripBannerRow}>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[styles.selectedTripName, { color: colors.text }]}
+                    numberOfLines={1}
+                  >
+                    {selectedTrip.title || 'Voyage sans titre'}
+                  </Text>
+                  <Text style={[styles.selectedTripDates, { color: colors.textMuted }]}>
+                    {formatTripDateRange(selectedTrip.startDate, selectedTrip.endDate)}
+                  </Text>
+                </View>
                 <Text
                   style={[
                     styles.percentBadge,
                     {
-                      color: remaining < 0 ? colors.danger : colors.accent,
+                      color: remaining < 0 ? colors.danger : colors.accentSoftText,
                       backgroundColor:
-                        remaining < 0 ? `${colors.danger}20` : `${colors.accent}20`,
+                        remaining < 0 ? `${colors.danger}20` : colors.accentSoft,
                     },
                   ]}
                 >
-                  {percent}% utilisé
+                  {numericLimit > 0 ? `${percent}% utilisé` : 'Sans plafond'}
                 </Text>
               </View>
 
+              <Text style={[styles.summaryLabel, { color: colors.textMuted }]}>
+                Budget prévu pour ce voyage (DH)
+              </Text>
               <TextInput
                 style={[
                   styles.limitInput,
@@ -233,7 +438,7 @@ export default function BudgetScreen() {
                 ]}
                 keyboardType="numeric"
                 value={budgetLimit}
-                onChangeText={setBudgetLimit}
+                onChangeText={(val) => setBudgetLimit(val, selectedTrip.id)}
                 placeholder="Ex: 5000"
                 placeholderTextColor={colors.textMuted}
               />
@@ -247,15 +452,26 @@ export default function BudgetScreen() {
                 </View>
                 <View style={{ alignItems: 'flex-end' }}>
                   <Text style={[styles.statLabel, { color: colors.textMuted }]}>
-                    {remaining < 0 ? 'Dépassement' : 'Restant'}
+                    {numericLimit === 0
+                      ? 'Budget non défini'
+                      : remaining < 0
+                        ? 'Dépassement'
+                        : 'Restant'}
                   </Text>
                   <Text
                     style={[
                       styles.statValue,
-                      { color: remaining < 0 ? colors.danger : colors.success },
+                      {
+                        color:
+                          numericLimit === 0
+                            ? colors.textMuted
+                            : remaining < 0
+                              ? colors.danger
+                              : colors.success,
+                      },
                     ]}
                   >
-                    {Math.abs(remaining).toFixed(0)} DH
+                    {numericLimit === 0 ? '—' : `${Math.abs(remaining).toFixed(0)} DH`}
                   </Text>
                 </View>
               </View>
@@ -311,7 +527,7 @@ export default function BudgetScreen() {
               contentContainerStyle={styles.filtersRow}
               style={styles.filtersScroll}
             >
-              {['Toutes', ...CATEGORIES.map((c) => c.id)].map((catName) => {
+              {['Toutes', ...BUDGET_CATEGORIES.map((c) => c.id)].map((catName) => {
                 const active = activeFilter === catName;
                 return (
                   <TouchableOpacity
@@ -347,10 +563,11 @@ export default function BudgetScreen() {
           <View style={styles.emptyBox}>
             <Ionicons name="wallet-outline" size={44} color={colors.textMuted} />
             <Text style={[styles.emptyTitle, { color: colors.text }]}>
-              Aucune dépense ici
+              Aucune dépense pour ce voyage
             </Text>
             <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              Appuyez sur « + » pour enregistrer une dépense.
+              Appuyez sur « + » pour enregistrer une dépense ou ajoutez un coût dans
+              l’itinéraire du voyage.
             </Text>
           </View>
         }
@@ -384,7 +601,13 @@ export default function BudgetScreen() {
               </TouchableOpacity>
             </View>
 
-            {error ? <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text> : null}
+            <Text style={[styles.modalTripNote, { color: colors.accent }]}>
+              Voyage : {selectedTrip.title || 'Voyage sans titre'}
+            </Text>
+
+            {error ? (
+              <Text style={[styles.errorText, { color: colors.danger }]}>{error}</Text>
+            ) : null}
 
             <Text style={[styles.label, { color: colors.textMuted }]}>Catégorie</Text>
             <ScrollView
@@ -392,7 +615,7 @@ export default function BudgetScreen() {
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.typesRow}
             >
-              {CATEGORIES.map((c) => {
+              {BUDGET_CATEGORIES.map((c) => {
                 const selected = category === c.id;
                 return (
                   <TouchableOpacity
@@ -428,7 +651,11 @@ export default function BudgetScreen() {
             <TextInput
               style={[
                 styles.input,
-                { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border },
+                {
+                  backgroundColor: colors.inputBg,
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
               ]}
               placeholder="Ex: Billet ONCF"
               placeholderTextColor={colors.textMuted}
@@ -440,7 +667,11 @@ export default function BudgetScreen() {
             <TextInput
               style={[
                 styles.input,
-                { backgroundColor: colors.inputBg, color: colors.text, borderColor: colors.border },
+                {
+                  backgroundColor: colors.inputBg,
+                  color: colors.text,
+                  borderColor: colors.border,
+                },
               ]}
               placeholder="Ex: 250"
               placeholderTextColor={colors.textMuted}
@@ -465,20 +696,125 @@ export default function BudgetScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, paddingTop: 50, paddingHorizontal: 16 },
+  container: { flex: 1, paddingHorizontal: 16 },
+  centerScreen: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 28,
+    gap: 10,
+  },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14,
+    marginBottom: 12,
+    gap: 10,
   },
-  header: { fontSize: 28, fontWeight: '700' },
+  header: { fontSize: 26, fontWeight: '700' },
   subHeader: { fontSize: 13, marginTop: 2 },
+  itineraryLinkBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  itineraryLinkText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  tripSelectorSection: {
+    marginBottom: 12,
+  },
+  selectorLabel: {
+    fontSize: 11,
+    fontWeight: '700',
+    letterSpacing: 0.5,
+    marginBottom: 8,
+  },
+  tripChipsRow: {
+    gap: 8,
+    paddingBottom: 2,
+  },
+  tripChip: {
+    minWidth: 140,
+    maxWidth: 200,
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    gap: 3,
+  },
+  tripChipTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  tripChipTitle: {
+    fontSize: 13,
+    fontWeight: '700',
+    flexShrink: 1,
+  },
+  tripChipSub: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  noTripCard: {
+    marginTop: 28,
+    borderWidth: 1,
+    borderRadius: 20,
+    padding: 24,
+    alignItems: 'center',
+    gap: 10,
+  },
+  noTripIcon: {
+    width: 58,
+    height: 58,
+    borderRadius: 29,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  createTripBtn: {
+    marginTop: 8,
+    alignSelf: 'stretch',
+  },
+  retryBtn: {
+    marginTop: 8,
+    minWidth: 150,
+  },
+  stateText: {
+    fontSize: 14,
+    textAlign: 'center',
+    lineHeight: 20,
+  },
   listContent: { paddingBottom: 100 },
   summaryCard: { borderRadius: 16, borderWidth: 1, padding: 16, marginBottom: 12 },
-  limitRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  summaryLabel: { fontSize: 13, fontWeight: '600' },
-  percentBadge: { fontSize: 11, fontWeight: '700', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  tripBannerRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+    marginBottom: 12,
+  },
+  selectedTripName: {
+    fontSize: 16,
+    fontWeight: '700',
+  },
+  selectedTripDates: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  summaryLabel: { fontSize: 12, fontWeight: '600', marginBottom: 2 },
+  percentBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 8,
+  },
   limitInput: {
     fontSize: 26,
     fontWeight: '700',
@@ -498,7 +834,7 @@ const styles = StyleSheet.create({
   breakdownName: { fontSize: 13, fontWeight: '500' },
   miniBarBg: { flex: 1, height: 6, borderRadius: 3, overflow: 'hidden' },
   miniBarFill: { height: '100%', borderRadius: 3 },
-  breakdownSum: { fontSize: 12, fontWeight: '600', width: 60, textAlign: 'right' },
+  breakdownSum: { fontSize: 12, fontWeight: '600', width: 65, textAlign: 'right' },
   filtersScroll: { marginBottom: 12 },
   filtersRow: { gap: 8 },
   filterChip: {
@@ -532,9 +868,9 @@ const styles = StyleSheet.create({
   expenseMeta: { fontSize: 12, marginTop: 2 },
   expenseRight: { alignItems: 'flex-end', gap: 4 },
   expenseAmount: { fontSize: 15, fontWeight: '700' },
-  emptyBox: { alignItems: 'center', marginTop: 30, paddingHorizontal: 20 },
-  emptyTitle: { fontSize: 15, fontWeight: '700', marginTop: 10 },
-  emptySub: { fontSize: 13, textAlign: 'center', marginTop: 4 },
+  emptyBox: { alignItems: 'center', marginTop: 24, paddingHorizontal: 20 },
+  emptyTitle: { fontSize: 16, fontWeight: '700', marginTop: 8, textAlign: 'center' },
+  emptySub: { fontSize: 13, textAlign: 'center', marginTop: 4, lineHeight: 18 },
   fabBottom: {
     position: 'absolute',
     right: 20,
@@ -564,9 +900,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 12,
+    marginBottom: 4,
   },
   modalTitle: { fontSize: 18, fontWeight: '700' },
+  modalTripNote: { fontSize: 12, fontWeight: '600', marginBottom: 8 },
   errorText: { fontSize: 13, marginBottom: 8, fontWeight: '600' },
   label: { fontSize: 12, fontWeight: '600', marginBottom: 6, marginTop: 10 },
   typesRow: { gap: 8, paddingBottom: 4 },

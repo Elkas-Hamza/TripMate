@@ -45,7 +45,6 @@ export default function HomeScreen({ navigation }) {
     ? resolveTripDestination(homeTrip.trip, destinations)
     : null;
   const tripStart = homeTrip ? parseTripDate(homeTrip.trip.startDate) : null;
-  const tripEnd = homeTrip ? parseTripDate(homeTrip.trip.endDate) : null;
 
   const categories = useMemo(() => {
     const names = [...new Set(destinations.map((item) => item.category).filter(Boolean))];
@@ -162,12 +161,14 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.tripTitle} numberOfLines={2}>
               {trip.title || 'Voyage sans titre'}
             </Text>
-            <Text style={styles.tripDates}>{formatTripRange(tripStart, tripEnd)}</Text>
+            <Text style={styles.tripDates}>
+              {formatTripRange(tripStart, parseTripDate(trip.endDate))}
+            </Text>
           </View>
         </View>
         <View style={styles.tripActions}>
           <Pressable
-            onPress={() => navigation.navigate('Itinéraire')}
+            onPress={() => navigation.navigate('TripItinerary', { tripId: trip.id })}
             style={[styles.primaryButton, { backgroundColor: theme.accent }]}
           >
             <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>

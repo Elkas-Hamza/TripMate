@@ -10,6 +10,10 @@ export function Marker() {
   return null;
 }
 
+export function Polyline() {
+  return null;
+}
+
 export default function MapPlaceholder({ style }) {
   return (
     <View style={[styles.map, style]}>
