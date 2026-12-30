@@ -1,180 +1,234 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
+import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
-import { getDestination } from '../data/destinations';
-import {
-  categories,
-  currentTrip,
-  draftTrip,
-  inspirations,
-  popularDestinationIds,
-  previewStates,
-} from '../data/home';
+import { useCatalog } from '../hooks/useCatalog';
+import { useHomeTrips } from '../hooks/useHomeTrips';
 import { fetchTripWeather } from '../services/weather';
-import { daysUntil, formatCountdown, formatLongDate, formatTripRange } from '../utils/date';
+import {
+  daysUntil,
+  formatCountdown,
+  formatLongDate,
+  formatTripRange,
+} from '../utils/date';
+import {
+  parseTripDate,
+  pickHomeTrip,
+  resolveTripDestination,
+} from '../utils/trips';
 import DestinationImage from '../components/DestinationImage';
 import FavoriteButton from '../components/FavoriteButton';
 import SectionTitle from '../components/SectionTitle';
 import ThemeToggleButton from '../components/ThemeToggleButton';
+import Skeleton from '../components/ui/Skeleton';
+
+const ALL_CATEGORIES = 'Tout';
+const FORECAST_HORIZON_DAYS = 15;
 
 export default function HomeScreen({ navigation }) {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
-  const { favoriteIds, isFavorite, toggleFavorite } = useFavorites();
-  const [previewState, setPreviewState] = useState('Prévu');
-  const [category, setCategory] = useState('Tout');
-  const [weather, setWeather] = useState(null);
+  const { isFavorite, toggleFavorite } = useFavorites();
+  const { destinations, status: catalogStatus } = useCatalog();
+  const { trips, loading: tripsLoading, error: tripsError } = useHomeTrips();
+  const [category, setCategory] = useState(ALL_CATEGORIES);
 
-  const isLoading = previewState === 'Chargement';
-  const hasTrip = previewState !== 'Nouveau';
-  const destination = getDestination(currentTrip.destinationId);
-  const popularDestinations = popularDestinationIds.map(getDestination).filter(Boolean);
-  const favoriteDestinations = favoriteIds.map(getDestination).filter(Boolean).slice(0, 3);
-  const countdown = daysUntil(currentTrip.startDate);
+  const firstName = user?.fullName?.split(' ')[0] || 'Voyageur';
+  const initial = firstName.charAt(0).toUpperCase();
+
+  const homeTrip = useMemo(() => pickHomeTrip(trips, new Date()), [trips]);
+  const tripDestination = homeTrip
+    ? resolveTripDestination(homeTrip.trip, destinations)
+    : null;
+  const tripStart = homeTrip ? parseTripDate(homeTrip.trip.startDate) : null;
+  const tripEnd = homeTrip ? parseTripDate(homeTrip.trip.endDate) : null;
+
+  const categories = useMemo(() => {
+    const names = [...new Set(destinations.map((item) => item.category).filter(Boolean))];
+    return [ALL_CATEGORIES, ...names];
+  }, [destinations]);
+
+  const filtered = useMemo(
+    () =>
+      destinations
+        .filter((item) => category === ALL_CATEGORIES || item.category === category)
+        .sort((first, second) => (second.rating ?? 0) - (first.rating ?? 0)),
+    [destinations, category]
+  );
+  const popular = filtered.slice(0, 6);
+  const popularIds = new Set(popular.map((item) => item.id));
+  const inspirations = destinations.filter((item) => !popularIds.has(item.id)).slice(0, 2);
+
+  const favoriteDestinations = useMemo(
+    () => destinations.filter((item) => isFavorite(item.id)).slice(0, 3),
+    [destinations, isFavorite]
+  );
+
+  const forecastLatitude = tripDestination?.latitude ?? null;
+  const forecastLongitude = tripDestination?.longitude ?? null;
+  const forecastStart = homeTrip?.trip.startDate ?? null;
+  const forecastEnd = homeTrip?.trip.endDate ?? null;
+  const canForecast =
+    Number.isFinite(forecastLatitude) &&
+    Number.isFinite(forecastLongitude) &&
+    tripStart !== null &&
+    daysUntil(tripStart) <= FORECAST_HORIZON_DAYS;
+
+  const [forecast, setForecast] = useState({ key: null, data: null });
+  const forecastKey = canForecast
+    ? `${forecastLatitude}|${forecastLongitude}|${forecastStart}|${forecastEnd}`
+    : null;
 
   useEffect(() => {
-    if (!hasTrip || isLoading) {
-      return;
-    }
+    if (!canForecast) return undefined;
+
     let active = true;
     fetchTripWeather({
-      latitude: destination.latitude,
-      longitude: destination.longitude,
-      startDate: currentTrip.startDate,
-      endDate: currentTrip.endDate,
+      latitude: forecastLatitude,
+      longitude: forecastLongitude,
+      startDate: parseTripDate(forecastStart),
+      endDate: parseTripDate(forecastEnd),
     })
       .then((result) => {
-        if (active) setWeather(result);
+        if (active) setForecast({ key: forecastKey, data: result });
       })
       .catch((error) => {
         console.warn('Météo indisponible', error);
-        if (active) setWeather(null);
       });
     return () => {
       active = false;
     };
-  }, [hasTrip, isLoading, destination]);
+  }, [canForecast, forecastKey, forecastLatitude, forecastLongitude, forecastStart, forecastEnd]);
+
+  const weather = forecast.key === forecastKey ? forecast.data : null;
+
+  const openDestination = (item) =>
+    navigation.navigate('DestinationDetail', { destinationId: item.id, destination: item });
+
+  const renderTripCard = () => {
+    if (tripsLoading) {
+      return <Skeleton height={300} radius={16} />;
+    }
+
+    if (!homeTrip) {
+      return (
+        <View style={[styles.emptyTrip, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>Créez votre premier voyage</Text>
+          <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+            Choisissez vos dates et vos destinations pour commencer.
+          </Text>
+          <Pressable
+            onPress={() => navigation.navigate('CreateTrip')}
+            style={[styles.primaryButton, { backgroundColor: theme.accent }]}
+          >
+            <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Nouveau voyage</Text>
+          </Pressable>
+        </View>
+      );
+    }
+
+    const { trip, status } = homeTrip;
+    const pillText =
+      status.kind === 'ongoing'
+        ? `Jour ${status.currentDay} sur ${status.totalDays}`
+        : formatCountdown(status.daysUntil);
+
+    return (
+      <Pressable
+        onPress={() => navigation.navigate('Mes voyages')}
+        style={[styles.tripCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+      >
+        <View style={styles.tripHero}>
+          <DestinationImage source={tripDestination?.image} style={styles.tripImage} />
+          <View style={styles.tripShade} />
+          <View style={styles.tripTop}>
+            <View style={[styles.pill, { backgroundColor: theme.accentSoft }]}>
+              <Text style={[styles.pillText, { color: theme.accentSoftText }]}>{pillText}</Text>
+            </View>
+            {weather ? (
+              <View style={styles.weatherPill}>
+                <Ionicons name="partly-sunny-outline" size={14} color="#FFFFFF" />
+                <Text style={styles.weatherText}>
+                  {weather.max}° / {weather.min}°
+                </Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={styles.tripBottom}>
+            <Text style={styles.tripTitle} numberOfLines={2}>
+              {trip.title || 'Voyage sans titre'}
+            </Text>
+            <Text style={styles.tripDates}>{formatTripRange(tripStart, tripEnd)}</Text>
+          </View>
+        </View>
+        <View style={styles.tripActions}>
+          <Pressable
+            onPress={() => navigation.navigate('Itinéraire')}
+            style={[styles.primaryButton, { backgroundColor: theme.accent }]}
+          >
+            <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>
+          </Pressable>
+          <Pressable
+            onPress={() => navigation.navigate('Budget')}
+            style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+          >
+            <Text style={[styles.secondaryButtonText, { color: theme.text }]}>Budget</Text>
+          </Pressable>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScrollView
-        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12 }]}
+        contentContainerStyle={[styles.content, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.header}>
           <View style={styles.greeting}>
-            <Text style={[styles.hello, { color: theme.text }]}>Bonjour, Camille</Text>
+            <Text style={[styles.hello, { color: theme.text }]} numberOfLines={1}>
+              Bonjour, {firstName}
+            </Text>
             <Text style={[styles.date, { color: theme.textSecondary }]}>{formatLongDate(new Date())}</Text>
           </View>
           <View style={styles.headerActions}>
             <ThemeToggleButton />
-            <View style={[styles.avatar, { backgroundColor: theme.placeholder }]} />
+            <Pressable
+              onPress={() => navigation.navigate('Profil')}
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir le profil"
+              style={[styles.avatar, { backgroundColor: theme.accentSoft }]}
+            >
+              <Text style={[styles.avatarText, { color: theme.accentSoftText }]}>{initial}</Text>
+            </Pressable>
           </View>
         </View>
 
-        <View style={[styles.segment, { backgroundColor: theme.placeholder }]}>
-          {previewStates.map((state) => {
-            const selected = state === previewState;
-            return (
-              <Pressable
-                key={state}
-                onPress={() => setPreviewState(state)}
-                style={[styles.segmentItem, selected && { backgroundColor: theme.surface }]}
-              >
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    { color: selected ? theme.text : theme.textSecondary },
-                    selected && styles.segmentLabelSelected,
-                  ]}
-                >
-                  {state}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-
-        <View style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+        <Pressable
+          onPress={() => navigation.navigate('Explorer')}
+          style={[styles.search, { backgroundColor: theme.surface, borderColor: theme.border }]}
+        >
           <Ionicons name="search" size={20} color={theme.textSecondary} />
           <TextInput
             placeholder="Où voulez-vous aller ?"
             placeholderTextColor={theme.textSecondary}
+            editable={false}
+            pointerEvents="none"
             style={[styles.searchInput, { color: theme.text }]}
           />
-        </View>
+        </Pressable>
 
-        {isLoading ? (
-          <View style={[styles.skeletonTrip, { backgroundColor: theme.placeholder }]} />
-        ) : hasTrip ? (
-          <View style={[styles.tripCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <View style={styles.tripHero}>
-              <DestinationImage source={destination.image} style={styles.tripImage} />
-              <View style={styles.tripShade} />
-              <View style={styles.tripTop}>
-                <View style={[styles.pill, { backgroundColor: theme.accentSoft }]}>
-                  <Text style={[styles.pillText, { color: theme.accentSoftText }]}>
-                    {previewState === 'En cours'
-                      ? `Jour ${currentTrip.ongoingDay} sur ${currentTrip.totalDays}`
-                      : formatCountdown(countdown)}
-                  </Text>
-                </View>
-                {weather ? (
-                  <View style={styles.weatherPill}>
-                    <Ionicons name="partly-sunny-outline" size={14} color="#FFFFFF" />
-                    <Text style={styles.weatherText}>
-                      {weather.max}° / {weather.min}°
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
-              <View style={styles.tripBottom}>
-                <Text style={styles.tripTitle}>{currentTrip.title}</Text>
-                <Text style={styles.tripDates}>
-                  {formatTripRange(currentTrip.startDate, currentTrip.endDate)}
-                </Text>
-              </View>
-            </View>
-            <View style={styles.tripActions}>
-              <Pressable style={[styles.primaryButton, { backgroundColor: theme.accent }]}>
-                <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>
-              </Pressable>
-              <Pressable style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}>
-                <Text style={[styles.secondaryButtonText, { color: theme.text }]}>Budget</Text>
-              </Pressable>
-            </View>
-          </View>
-        ) : (
-          <View style={[styles.emptyTrip, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Créez votre premier voyage</Text>
-            <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              Choisissez vos dates et vos destinations pour commencer.
-            </Text>
-            <Pressable
-              onPress={() => navigation.navigate('CreateTrip')}
-              style={[styles.primaryButton, { backgroundColor: theme.accent }]}
-            >
-              <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Nouveau voyage</Text>
-            </Pressable>
-          </View>
-        )}
+        <View style={styles.block}>{renderTripCard()}</View>
 
-        {hasTrip && !isLoading ? (
-          <View style={styles.section}>
-            <SectionTitle title="Reprendre une planification" />
-            <Pressable style={[styles.draftCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-              <View style={styles.draftText}>
-                <Text style={[styles.draftTitle, { color: theme.text }]}>{draftTrip.title}</Text>
-                <Text style={[styles.draftStep, { color: theme.link }]}>
-                  Étape {draftTrip.step} sur {draftTrip.totalSteps}
-                </Text>
-              </View>
-              <Ionicons name="chevron-forward" size={20} color={theme.textSecondary} />
-            </Pressable>
-          </View>
+        {tripsError ? (
+          <Text style={[styles.inlineError, { color: theme.danger }]}>
+            Vos voyages n’ont pas pu être chargés. Vérifiez votre connexion.
+          </Text>
         ) : null}
 
         <View style={styles.section}>
@@ -204,49 +258,68 @@ export default function HomeScreen({ navigation }) {
         </View>
 
         <View style={styles.section}>
-          <SectionTitle title="Destinations populaires" actionLabel="Voir tout" />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
-            {popularDestinations.map((item) => (
-              <Pressable
-                key={item.id}
-                onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
-                style={[styles.popularCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
-              >
-                <View style={styles.popularImageWrap}>
-                  <DestinationImage source={item.image} />
-                  <View style={styles.favoriteSlot}>
-                    <FavoriteButton active={isFavorite(item.id)} onPress={() => toggleFavorite(item.id)} />
+          <SectionTitle
+            title="Destinations populaires"
+            actionLabel="Voir tout"
+            onActionPress={() => navigation.navigate('Explorer')}
+          />
+          {catalogStatus === 'loading' ? (
+            <View style={styles.row}>
+              <Skeleton width={160} height={200} radius={14} />
+              <Skeleton width={160} height={200} radius={14} />
+            </View>
+          ) : (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+              {popular.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => openDestination(item)}
+                  style={[styles.popularCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                >
+                  <View style={styles.popularImageWrap}>
+                    <DestinationImage source={item.image} />
+                    <View style={styles.favoriteSlot}>
+                      <FavoriteButton active={isFavorite(item.id)} onPress={() => toggleFavorite(item.id)} />
+                    </View>
                   </View>
-                </View>
-                <View style={styles.popularText}>
-                  <Text style={[styles.cardTitle, { color: theme.text }]}>{item.name}</Text>
-                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-                    {item.country} ({item.countryCode})
-                  </Text>
-                </View>
-              </Pressable>
-            ))}
-          </ScrollView>
+                  <View style={styles.popularText}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]} numberOfLines={1}>
+                      {item.name}
+                    </Text>
+                    <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
+                      {item.country}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
         </View>
 
-        <View style={styles.section}>
-          <SectionTitle title="Inspirations" />
-          <View style={styles.list}>
-            {inspirations.map((item) => (
-              <View key={item.id} style={[styles.inspirationCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-                <View style={styles.inspirationImage}>
-                  <DestinationImage source={item.image} />
-                </View>
-                <View style={styles.inspirationText}>
-                  <Text style={[styles.cardTitle, { color: theme.text }]}>{item.title}</Text>
-                  <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-                    Capitale : {item.capital} · Langue : {item.language}
-                  </Text>
-                </View>
-              </View>
-            ))}
+        {inspirations.length > 0 ? (
+          <View style={styles.section}>
+            <SectionTitle title="Inspirations" />
+            <View style={styles.list}>
+              {inspirations.map((item) => (
+                <Pressable
+                  key={item.id}
+                  onPress={() => openDestination(item)}
+                  style={[styles.inspirationCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
+                >
+                  <View style={styles.inspirationImage}>
+                    <DestinationImage source={item.image} />
+                  </View>
+                  <View style={styles.inspirationText}>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>{item.country}</Text>
+                    <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
+                      Capitale : {item.capital} · Langue : {item.language}
+                    </Text>
+                  </View>
+                </Pressable>
+              ))}
+            </View>
           </View>
-        </View>
+        ) : null}
 
         {favoriteDestinations.length > 0 ? (
           <View style={styles.section}>
@@ -257,12 +330,14 @@ export default function HomeScreen({ navigation }) {
             />
             <View style={styles.favoritesRow}>
               {favoriteDestinations.map((item) => (
-                <View key={item.id} style={styles.favoriteMini}>
+                <Pressable key={item.id} onPress={() => openDestination(item)} style={styles.favoriteMini}>
                   <DestinationImage source={item.image} />
                   <View style={styles.favoriteMiniLabel}>
-                    <Text style={styles.favoriteMiniText}>{item.name}</Text>
+                    <Text style={styles.favoriteMiniText} numberOfLines={1}>
+                      {item.name}
+                    </Text>
                   </View>
-                </View>
+                </Pressable>
               ))}
             </View>
           </View>
@@ -278,7 +353,6 @@ const styles = StyleSheet.create({
   },
   content: {
     paddingHorizontal: 20,
-    paddingBottom: 24,
   },
   header: {
     flexDirection: 'row',
@@ -288,6 +362,7 @@ const styles = StyleSheet.create({
   },
   greeting: {
     flex: 1,
+    marginRight: 12,
   },
   hello: {
     fontSize: 26,
@@ -306,24 +381,12 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-  },
-  segment: {
-    flexDirection: 'row',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 16,
-  },
-  segmentItem: {
-    flex: 1,
-    paddingVertical: 8,
     alignItems: 'center',
-    borderRadius: 9,
+    justifyContent: 'center',
   },
-  segmentLabel: {
-    fontSize: 13,
-  },
-  segmentLabelSelected: {
-    fontWeight: '600',
+  avatarText: {
+    fontSize: 18,
+    fontWeight: '700',
   },
   search: {
     flexDirection: 'row',
@@ -339,11 +402,17 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 15,
   },
+  block: {
+    marginBottom: 24,
+  },
+  inlineError: {
+    fontSize: 13,
+    marginBottom: 16,
+  },
   tripCard: {
     borderWidth: 1,
     borderRadius: 16,
     padding: 8,
-    marginBottom: 24,
   },
   tripHero: {
     height: 200,
@@ -430,17 +499,11 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontWeight: '600',
   },
-  skeletonTrip: {
-    height: 300,
-    borderRadius: 16,
-    marginBottom: 24,
-  },
   emptyTrip: {
     borderWidth: 1,
     borderRadius: 16,
     padding: 20,
     gap: 8,
-    marginBottom: 24,
   },
   emptyTitle: {
     fontSize: 18,
@@ -452,24 +515,6 @@ const styles = StyleSheet.create({
   },
   section: {
     marginBottom: 24,
-  },
-  draftCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 16,
-  },
-  draftText: {
-    flex: 1,
-  },
-  draftTitle: {
-    fontSize: 16,
-    fontWeight: '600',
-  },
-  draftStep: {
-    fontSize: 14,
-    marginTop: 2,
   },
   chips: {
     gap: 10,
@@ -485,6 +530,7 @@ const styles = StyleSheet.create({
     fontWeight: '500',
   },
   row: {
+    flexDirection: 'row',
     gap: 12,
   },
   popularCard: {

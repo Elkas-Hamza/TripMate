@@ -1,25 +1,38 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { Alert, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useFavorites } from '../context/FavoritesContext';
-import { destinations } from '../data/destinations';
+import { useCatalog } from '../hooks/useCatalog';
 import DestinationImage from '../components/DestinationImage';
 import IconButton from '../components/IconButton';
+import Skeleton from '../components/ui/Skeleton';
 import ThemeToggleButton from '../components/ThemeToggleButton';
 
 export default function FavoritesScreen({ navigation }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const { favoriteIds, toggleFavorite } = useFavorites();
+  const { favoriteIds, toggleFavorite, isReady, error } = useFavorites();
+  const { destinations } = useCatalog();
 
-  const favorites = favoriteIds
-    .map((id) => destinations.find((destination) => destination.id === id))
-    .filter(Boolean);
+  const favorites = useMemo(
+    () =>
+      favoriteIds
+        .map((id) => destinations.find((destination) => destination.id === id))
+        .filter(Boolean),
+    [favoriteIds, destinations]
+  );
+
+  const openDetail = (destination) =>
+    navigation.navigate('DestinationDetail', {
+      destinationId: destination.id,
+      destination,
+    });
 
   const openMenu = (destination) => {
     Alert.alert(destination.name, undefined, [
+      { text: 'Voir la destination', onPress: () => openDetail(destination) },
       {
         text: 'Retirer des favoris',
         style: 'destructive',
@@ -27,6 +40,41 @@ export default function FavoritesScreen({ navigation }) {
       },
       { text: 'Annuler', style: 'cancel' },
     ]);
+  };
+
+  const renderEmpty = () => {
+    if (!isReady) {
+      return (
+        <View style={styles.skeletonRow}>
+          <Skeleton height={190} radius={16} style={styles.skeletonItem} />
+          <Skeleton height={190} radius={16} style={styles.skeletonItem} />
+        </View>
+      );
+    }
+
+    if (error) {
+      return (
+        <View style={styles.empty}>
+          <Ionicons name="cloud-offline-outline" size={40} color={theme.danger} />
+          <Text style={[styles.emptyTitle, { color: theme.text }]}>
+            Impossible de charger vos favoris
+          </Text>
+          <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+            Vérifiez votre connexion puis revenez sur cet écran.
+          </Text>
+        </View>
+      );
+    }
+
+    return (
+      <View style={styles.empty}>
+        <Ionicons name="heart-outline" size={40} color={theme.textSecondary} />
+        <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucune destination enregistrée</Text>
+        <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
+          Ajoutez une destination depuis l’accueil ou l’écran Explorer.
+        </Text>
+      </View>
+    );
   };
 
   return (
@@ -38,24 +86,16 @@ export default function FavoritesScreen({ navigation }) {
       </View>
 
       <FlatList
-        data={favorites}
+        data={isReady && !error ? favorites : []}
         keyExtractor={(item) => item.id}
         numColumns={2}
         columnWrapperStyle={styles.column}
         contentContainerStyle={[styles.list, { paddingBottom: insets.bottom + 24 }]}
         showsVerticalScrollIndicator={false}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="heart-outline" size={40} color={theme.textSecondary} />
-            <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucune destination enregistrée</Text>
-            <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-              Ajoutez une destination depuis l’accueil ou l’écran Explorer.
-            </Text>
-          </View>
-        }
+        ListEmptyComponent={renderEmpty}
         renderItem={({ item }) => (
           <Pressable
-            onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
+            onPress={() => openDetail(item)}
             style={[styles.card, { backgroundColor: theme.surface, borderColor: theme.border }]}
           >
             <View style={styles.imageWrap}>
@@ -136,6 +176,13 @@ const styles = StyleSheet.create({
   cardSubtitle: {
     fontSize: 13,
     marginTop: 2,
+  },
+  skeletonRow: {
+    flexDirection: 'row',
+    gap: 16,
+  },
+  skeletonItem: {
+    flex: 1,
   },
   empty: {
     alignItems: 'center',
