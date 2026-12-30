@@ -5,7 +5,6 @@ import { useTheme } from '../theme/ThemeContext';
 import HomeScreen from '../screens/HomeScreen';
 import ExplorerScreen from '../screens/ExplorerScreen';
 import MyTripsScreen from '../screens/trips/MyTripsScreen';
-import ItineraryScreen from '../screens/ItineraryScreen';
 import BudgetScreen from '../screens/BudgetScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 
@@ -15,7 +14,6 @@ const TAB_ICONS = {
   Accueil: 'home-outline',
   Explorer: 'compass-outline',
   'Mes voyages': 'briefcase-outline',
-  Itinéraire: 'calendar-outline',
   Budget: 'wallet-outline',
   Profil: 'person-outline',
 };
@@ -40,7 +38,6 @@ export default function MainTabs() {
       <Tab.Screen name="Accueil" component={HomeScreen} />
       <Tab.Screen name="Explorer" component={ExplorerScreen} />
       <Tab.Screen name="Mes voyages" component={MyTripsScreen} />
-      <Tab.Screen name="Itinéraire" component={ItineraryScreen} />
       <Tab.Screen name="Budget" component={BudgetScreen} />
       <Tab.Screen name="Profil" component={ProfileScreen} />
     </Tab.Navigator>

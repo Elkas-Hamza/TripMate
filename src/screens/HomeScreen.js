@@ -4,6 +4,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useTripPlanning } from '../context/TripPlanningContext';
 import { getDestination } from '../data/destinations';
 import {
   categories,
@@ -24,6 +25,7 @@ export default function HomeScreen({ navigation }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { favoriteIds, isFavorite, toggleFavorite } = useFavorites();
+  const { selectedTrip } = useTripPlanning();
   const [previewState, setPreviewState] = useState('Prévu');
   const [category, setCategory] = useState('Tout');
   const [weather, setWeather] = useState(null);
@@ -139,10 +141,20 @@ export default function HomeScreen({ navigation }) {
               </View>
             </View>
             <View style={styles.tripActions}>
-              <Pressable style={[styles.primaryButton, { backgroundColor: theme.accent }]}>
+              <Pressable
+                onPress={() =>
+                  selectedTrip
+                    ? navigation.navigate('TripItinerary', { tripId: selectedTrip.id })
+                    : navigation.navigate('Mes voyages')
+                }
+                style={[styles.primaryButton, { backgroundColor: theme.accent }]}
+              >
                 <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>
               </Pressable>
-              <Pressable style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}>
+              <Pressable
+                onPress={() => navigation.navigate('Budget')}
+                style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+              >
                 <Text style={[styles.secondaryButtonText, { color: theme.text }]}>Budget</Text>
               </Pressable>
             </View>

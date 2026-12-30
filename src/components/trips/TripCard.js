@@ -4,44 +4,48 @@ import { Ionicons } from '@expo/vector-icons';
 import Card from '../ui/Card';
 import DestinationImage from '../DestinationImage';
 import { useTheme } from '../../theme/ThemeContext';
+import {
+  formatTripDateRange,
+  getTripBudgetNumber,
+  getTripTotalSpent,
+} from '../../utils/tripPlanning';
 
-function parseTripDate(value) {
-  if (typeof value !== 'string') return null;
-  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
-  if (!match) return null;
-  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-  return Number.isNaN(date.getTime()) ? null : date;
-}
-
-function formatDateRange(startDate, endDate) {
-  const start = parseTripDate(startDate);
-  const end = parseTripDate(endDate);
-  if (!start || !end) return 'Dates non renseignées';
-  const options = { day: 'numeric', month: 'short', year: 'numeric' };
-  return `${start.toLocaleDateString('fr-FR', options)} – ${end.toLocaleDateString('fr-FR', options)}`;
-}
-
-export default function TripCard({ trip, onEdit, onDelete, deleting = false }) {
+export default function TripCard({
+  trip,
+  onOpenItinerary,
+  onOpenBudget,
+  onEdit,
+  onDelete,
+  deleting = false,
+}) {
   const { theme } = useTheme();
   const destinations = Array.isArray(trip.destinations) ? trip.destinations : [];
+  const activities = Array.isArray(trip.activities) ? trip.activities : [];
   const firstDestination = destinations[0];
-  const budget = trip.budget ?? trip.budgetLimit;
+  const budgetTotal = getTripBudgetNumber(trip);
+  const totalSpent = getTripTotalSpent(trip);
+  const budgetProgress = budgetTotal > 0 ? Math.min(totalSpent / budgetTotal, 1) : 0;
+  const isOverBudget = budgetTotal > 0 && totalSpent > budgetTotal;
+
   const destinationNames = destinations
-    .map((destination) => destination.name)
+    .map((destination) => destination.name || destination.city || destination.place)
     .filter(Boolean)
     .join(' · ');
 
   return (
     <Card style={styles.card} contentStyle={styles.cardContent}>
-      <View style={[styles.imageWrap, { backgroundColor: theme.placeholder }]}>
-        <DestinationImage source={firstDestination?.image} />
-        <View style={[styles.destinationCount, { backgroundColor: theme.overlay }]}>
-          <Ionicons name="location-outline" size={14} color={theme.accent} />
-          <Text style={[styles.countText, { color: theme.text }]}>
-            {destinations.length} destination{destinations.length > 1 ? 's' : ''}
-          </Text>
+      <Pressable onPress={onOpenItinerary} accessibilityRole="button">
+        <View style={[styles.imageWrap, { backgroundColor: theme.placeholder }]}>
+          <DestinationImage source={firstDestination?.image} />
+          <View style={[styles.destinationCount, { backgroundColor: theme.overlay }]}>
+            <Ionicons name="location-outline" size={14} color={theme.accent} />
+            <Text style={[styles.countText, { color: theme.text }]}>
+              {destinations.length} destination{destinations.length > 1 ? 's' : ''}
+            </Text>
+          </View>
         </View>
-      </View>
+      </Pressable>
+
       <View style={styles.content}>
         <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
           {trip.title || 'Voyage sans titre'}
@@ -49,20 +53,82 @@ export default function TripCard({ trip, onEdit, onDelete, deleting = false }) {
         <Text style={[styles.destinations, { color: theme.textSecondary }]} numberOfLines={2}>
           {destinationNames || 'Aucune destination'}
         </Text>
+
         <View style={styles.metaRow}>
           <Ionicons name="calendar-outline" size={16} color={theme.accent} />
           <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-            {formatDateRange(trip.startDate, trip.endDate)}
+            {formatTripDateRange(trip.startDate, trip.endDate)}
           </Text>
         </View>
-        {Number.isFinite(Number(budget)) && budget !== null && budget !== undefined ? (
+
+        <View style={styles.metaRow}>
+          <Ionicons name="map-outline" size={16} color={theme.accent} />
+          <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+            Itinéraire : {activities.length} activité{activities.length > 1 ? 's' : ''}
+          </Text>
+        </View>
+
+        <View style={styles.budgetSection}>
           <View style={styles.metaRow}>
-            <Ionicons name="wallet-outline" size={16} color={theme.accent} />
+            <Ionicons
+              name="wallet-outline"
+              size={16}
+              color={isOverBudget ? theme.danger : theme.accent}
+            />
             <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-              Budget : {Number(budget).toLocaleString('fr-FR')}
+              {budgetTotal > 0
+                ? `Budget : ${totalSpent.toFixed(0)} / ${budgetTotal.toFixed(0)} DH`
+                : totalSpent > 0
+                  ? `Dépensé : ${totalSpent.toFixed(0)} DH`
+                  : 'Budget non défini'}
             </Text>
           </View>
-        ) : null}
+          {budgetTotal > 0 ? (
+            <View style={[styles.progressTrack, { backgroundColor: theme.surfaceAlt }]}>
+              <View
+                style={[
+                  styles.progressFill,
+                  {
+                    width: `${budgetProgress * 100}%`,
+                    backgroundColor: isOverBudget ? theme.danger : theme.accent,
+                  },
+                ]}
+              />
+            </View>
+          ) : null}
+        </View>
+
+        {/* Actions principales : Itinéraire & Carte + Budget */}
+        <View style={styles.primaryActions}>
+          <Pressable
+            onPress={onOpenItinerary}
+            accessibilityRole="button"
+            accessibilityLabel={`Ouvrir l’itinéraire et la carte de ${trip.title || 'ce voyage'}`}
+            style={[styles.primaryAction, { backgroundColor: theme.accent }]}
+          >
+            <Ionicons name="map-outline" size={16} color={theme.accentText} />
+            <Text style={[styles.primaryActionText, { color: theme.accentText }]}>
+              Itinéraire & Carte
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={onOpenBudget}
+            accessibilityRole="button"
+            accessibilityLabel={`Ouvrir le budget de ${trip.title || 'ce voyage'}`}
+            style={[
+              styles.secondaryAction,
+              { backgroundColor: theme.accentSoft, borderColor: theme.accentSoft },
+            ]}
+          >
+            <Ionicons name="wallet-outline" size={16} color={theme.accentSoftText} />
+            <Text style={[styles.secondaryActionText, { color: theme.accentSoftText }]}>
+              Budget
+            </Text>
+          </Pressable>
+        </View>
+
+        {/* Actions secondaires : Modifier + Supprimer */}
         <View style={styles.actions}>
           <Pressable
             onPress={onEdit}
@@ -146,12 +212,59 @@ const styles = StyleSheet.create({
     fontSize: 13,
     flexShrink: 1,
   },
+  budgetSection: {
+    gap: 6,
+  },
+  progressTrack: {
+    height: 6,
+    borderRadius: 3,
+    overflow: 'hidden',
+  },
+  progressFill: {
+    height: '100%',
+    borderRadius: 3,
+  },
+  primaryActions: {
+    flexDirection: 'row',
+    gap: 8,
+    marginTop: 6,
+  },
+  primaryAction: {
+    flex: 1.4,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+  },
+  primaryActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  secondaryAction: {
+    flex: 1,
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 12,
+    borderWidth: 1,
+    borderRadius: 10,
+  },
+  secondaryActionText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   actions: {
     flexDirection: 'row',
     gap: 8,
-    marginTop: 4,
+    marginTop: 2,
   },
   action: {
+    flex: 1,
     minHeight: 38,
     flexDirection: 'row',
     alignItems: 'center',

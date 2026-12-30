@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useMemo, useRef, useState } from 'react';
 import {
   Alert,
   ActivityIndicator,
   FlatList,
+  Pressable,
   StyleSheet,
   Text,
   View,
@@ -10,48 +11,43 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
+import { useTripPlanning } from '../../context/TripPlanningContext';
 import { useTheme } from '../../theme/ThemeContext';
 import Button from '../../components/ui/Button';
 import TripCard from '../../components/trips/TripCard';
-import { deleteTrip, subscribeTrips } from '../../services/firestore/trips';
+import TripMapView from '../../components/trips/TripMapView';
 import CreateTripScreen from './CreateTripScreen';
 
 export default function MyTripsScreen({ navigation }) {
   const { user } = useAuth();
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
-  const [trips, setTrips] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(null);
+  const {
+    trips,
+    tripsLoading,
+    tripsError,
+    reloadTrips,
+    setSelectedTripId,
+    deleteTripById,
+  } = useTripPlanning();
+
   const [editingTrip, setEditingTrip] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [retryKey, setRetryKey] = useState(0);
-  const userId = user?.id;
+  const [showAllMap, setShowAllMap] = useState(false);
   const deletingRef = useRef(false);
+  const userId = user?.id;
 
-  useEffect(() => {
-    if (!user?.id) return undefined;
+  const allDestinations = useMemo(
+    () => trips.flatMap((t) => (Array.isArray(t.destinations) ? t.destinations : [])),
+    [trips]
+  );
 
-    return subscribeTrips(
-      user.id,
-      (items) => {
-        setTrips(items);
-        setLoading(false);
-      },
-      (subscriptionError) => {
-        console.warn('Chargement des voyages Firestore impossible', subscriptionError);
-        setError(subscriptionError);
-        setLoading(false);
-      }
-    );
-  }, [user?.id, retryKey]);
+  const allActivities = useMemo(
+    () => trips.flatMap((t) => (Array.isArray(t.activities) ? t.activities : [])),
+    [trips]
+  );
 
-  const handleUpdated = useCallback((updatedTrip) => {
-    setTrips((current) =>
-      current.map((trip) =>
-        trip.id === updatedTrip.id ? { ...trip, ...updatedTrip } : trip
-      )
-    );
+  const handleUpdated = useCallback(() => {
     setEditingTrip(null);
   }, []);
 
@@ -61,8 +57,7 @@ export default function MyTripsScreen({ navigation }) {
       deletingRef.current = true;
       setDeletingId(trip.id);
       try {
-        await deleteTrip(userId, trip.id);
-        setTrips((current) => current.filter((item) => item.id !== trip.id));
+        await deleteTripById(trip.id);
       } catch (deleteError) {
         console.warn('Suppression du voyage Firestore impossible', deleteError);
         Alert.alert(
@@ -74,14 +69,14 @@ export default function MyTripsScreen({ navigation }) {
         setDeletingId(null);
       }
     },
-    [userId]
+    [deleteTripById, userId]
   );
 
   const confirmDelete = useCallback(
     (trip) => {
       Alert.alert(
         'Supprimer ce voyage ?',
-        `Voulez-vous supprimer « ${trip.title || 'Voyage sans titre'} » ? Cette action est définitive.`,
+        `Voulez-vous supprimer « ${trip.title || 'Voyage sans titre'} » ainsi que son itinéraire et son budget ? Cette action est définitive.`,
         [
           { text: 'Annuler', style: 'cancel' },
           {
@@ -93,6 +88,22 @@ export default function MyTripsScreen({ navigation }) {
       );
     },
     [performDelete]
+  );
+
+  const openItinerary = useCallback(
+    (trip) => {
+      setSelectedTripId(trip.id);
+      navigation.navigate('TripItinerary', { tripId: trip.id });
+    },
+    [navigation, setSelectedTripId]
+  );
+
+  const openBudget = useCallback(
+    (trip) => {
+      setSelectedTripId(trip.id);
+      navigation.navigate('Budget');
+    },
+    [navigation, setSelectedTripId]
   );
 
   if (editingTrip) {
@@ -108,21 +119,77 @@ export default function MyTripsScreen({ navigation }) {
     );
   }
 
-  const hasLoadError = !user?.id || Boolean(error);
-  const isLoading = Boolean(user?.id) && loading;
+  const hasLoadError = !user?.id || Boolean(tripsError);
+  const isLoading = Boolean(user?.id) && tripsLoading;
 
   return (
-    <View style={[styles.screen, { backgroundColor: theme.background, paddingTop: insets.top + 12 }]}>
+    <View
+      style={[
+        styles.screen,
+        { backgroundColor: theme.background, paddingTop: insets.top + 12 },
+      ]}
+    >
       <View style={styles.header}>
         <View style={styles.heading}>
           <Text style={[styles.title, { color: theme.text }]}>Mes voyages</Text>
           <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
-            Retrouvez vos prochaines aventures
+            Voyages, itinéraires, carte et budgets synchronisés
           </Text>
         </View>
-        <View style={[styles.headerIcon, { backgroundColor: theme.accentSoft }]}>
-          <Ionicons name="airplane-outline" size={22} color={theme.accentSoftText} />
-        </View>
+        {trips.length > 0 ? (
+          <View style={styles.headerButtons}>
+            <Pressable
+              onPress={() => navigation.navigate('TripItinerary')}
+              accessibilityRole="button"
+              accessibilityLabel="Ouvrir l’itinéraire des voyages"
+              style={[
+                styles.mapToggleBtn,
+                { backgroundColor: theme.accentSoft },
+              ]}
+            >
+              <Ionicons
+                name="calendar-outline"
+                size={17}
+                color={theme.accentSoftText}
+              />
+              <Text style={[styles.mapToggleText, { color: theme.accentSoftText }]}>
+                Itinéraire
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => setShowAllMap((prev) => !prev)}
+              accessibilityRole="button"
+              accessibilityLabel={
+                showAllMap ? 'Masquer la carte des voyages' : 'Afficher la carte des voyages'
+              }
+              style={[
+                styles.mapToggleBtn,
+                {
+                  backgroundColor: showAllMap ? theme.accent : theme.accentSoft,
+                },
+              ]}
+            >
+              <Ionicons
+                name="map-outline"
+                size={17}
+                color={showAllMap ? theme.accentText : theme.accentSoftText}
+              />
+              <Text
+                style={[
+                  styles.mapToggleText,
+                  { color: showAllMap ? theme.accentText : theme.accentSoftText },
+                ]}
+              >
+                Carte
+              </Text>
+            </Pressable>
+          </View>
+        ) : (
+          <View style={[styles.headerIcon, { backgroundColor: theme.accentSoft }]}>
+            <Ionicons name="airplane-outline" size={22} color={theme.accentSoftText} />
+          </View>
+        )}
       </View>
 
       {isLoading ? (
@@ -147,11 +214,7 @@ export default function MyTripsScreen({ navigation }) {
             <Button
               title="Réessayer"
               icon="refresh-outline"
-              onPress={() => {
-                setLoading(true);
-                setError(null);
-                setRetryKey((current) => current + 1);
-              }}
+              onPress={reloadTrips}
               style={styles.retryButton}
             />
           ) : null}
@@ -160,9 +223,22 @@ export default function MyTripsScreen({ navigation }) {
         <FlatList
           data={trips}
           keyExtractor={(trip) => trip.id}
+          ListHeaderComponent={
+            showAllMap && trips.length > 0 ? (
+              <TripMapView
+                destinations={allDestinations}
+                activities={allActivities}
+                height={230}
+                title="Carte de tous mes voyages"
+                style={styles.allTripsMap}
+              />
+            ) : null
+          }
           renderItem={({ item }) => (
             <TripCard
               trip={item}
+              onOpenItinerary={() => openItinerary(item)}
+              onOpenBudget={() => openBudget(item)}
               onEdit={() => setEditingTrip(item)}
               onDelete={() => confirmDelete(item)}
               deleting={deletingId === item.id}
@@ -175,13 +251,21 @@ export default function MyTripsScreen({ navigation }) {
           ]}
           showsVerticalScrollIndicator={false}
           ListEmptyComponent={
-            <View style={[styles.emptyState, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <View
+              style={[
+                styles.emptyState,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
               <View style={[styles.emptyIcon, { backgroundColor: theme.accentSoft }]}>
                 <Ionicons name="map-outline" size={30} color={theme.accentSoftText} />
               </View>
-              <Text style={[styles.emptyTitle, { color: theme.text }]}>Aucun voyage pour le moment</Text>
+              <Text style={[styles.emptyTitle, { color: theme.text }]}>
+                Aucun voyage pour le moment
+              </Text>
               <Text style={[styles.stateText, { color: theme.textSecondary }]}>
-                Créez un voyage pour organiser vos dates et vos destinations.
+                Créez un voyage pour planifier vos dates, vos destinations sur la carte,
+                votre itinéraire et votre budget.
               </Text>
             </View>
           }
@@ -189,7 +273,12 @@ export default function MyTripsScreen({ navigation }) {
       )}
 
       {!isLoading && !hasLoadError ? (
-        <View style={[styles.footer, { paddingBottom: insets.bottom + 12, backgroundColor: theme.background }]}>
+        <View
+          style={[
+            styles.footer,
+            { paddingBottom: insets.bottom + 12, backgroundColor: theme.background },
+          ]}
+        >
           <Button
             title="Nouveau voyage"
             icon="add"
@@ -197,7 +286,6 @@ export default function MyTripsScreen({ navigation }) {
           />
         </View>
       ) : null}
-
     </View>
   );
 }
@@ -211,7 +299,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingHorizontal: 20,
-    paddingBottom: 20,
+    paddingBottom: 16,
+    gap: 12,
   },
   heading: {
     flex: 1,
@@ -222,7 +311,7 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   subtitle: {
-    fontSize: 14,
+    fontSize: 13,
   },
   headerIcon: {
     width: 44,
@@ -230,6 +319,26 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  headerButtons: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  mapToggleBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  mapToggleText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  allTripsMap: {
+    marginBottom: 4,
   },
   list: {
     paddingHorizontal: 20,

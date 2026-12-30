@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import InputField from '../ui/InputField';
+import LocationPickerModal from '../LocationPickerModal';
 import { searchPlaces } from '../../services/placesApi';
 import { useTheme } from '../../theme/ThemeContext';
 import DestinationItem from './DestinationItem';
@@ -86,6 +87,7 @@ export default function DestinationList({
     error: '',
   });
   const [manualEntryVisible, setManualEntryVisible] = useState(false);
+  const [mapPickerVisible, setMapPickerVisible] = useState(false);
   const [manualName, setManualName] = useState('');
   const [manualCountry, setManualCountry] = useState('');
   const [manualError, setManualError] = useState('');
@@ -177,6 +179,42 @@ export default function DestinationList({
     onAdd(destination);
     setManualError('');
     setQuery('');
+  };
+
+  const handleSelectFromMap = (picked) => {
+    setMapPickerVisible(false);
+    if (!picked) return;
+
+    const place = typeof picked.place === 'string' ? picked.place.trim() : '';
+    const city = typeof picked.city === 'string' ? picked.city.trim() : '';
+    const country = typeof picked.country === 'string' ? picked.country.trim() : '';
+    const name = place || city || picked.shortLabel || 'Lieu sélectionné';
+
+    const destination = {
+      id:
+        picked.id ||
+        `map_${Number(picked.latitude).toFixed(5)}_${Number(picked.longitude).toFixed(5)}`,
+      name,
+      place: place || name,
+      city,
+      country,
+      displayName: picked.displayName || picked.shortLabel || [name, city, country].filter(Boolean).join(', '),
+      shortLabel: picked.shortLabel || picked.displayName || name,
+      latitude: Number.isFinite(Number(picked.latitude)) ? Number(picked.latitude) : null,
+      longitude: Number.isFinite(Number(picked.longitude)) ? Number(picked.longitude) : null,
+      source: 'map',
+    };
+
+    const isDuplicate = selectedDestinations.some(
+      (selected) => selected.id === destination.id || isSameDestination(selected, destination)
+    );
+    if (isDuplicate) {
+      setManualError('Cette destination est déjà dans votre voyage.');
+      return;
+    }
+
+    onAdd(destination);
+    setManualError('');
   };
 
   const addManualDestination = () => {
@@ -307,17 +345,40 @@ export default function DestinationList({
         </Text>
       ) : null}
 
-      <Pressable
-        onPress={() => setManualEntryVisible((current) => !current)}
-        accessibilityRole="button"
-        accessibilityLabel="Saisir une destination manuellement"
-        style={[styles.manualToggle, { borderColor: theme.border }]}
-      >
-        <Ionicons name="create-outline" size={18} color={theme.accent} />
-        <Text style={[styles.manualToggleText, { color: theme.text }]}>
-          {manualEntryVisible ? 'Masquer la saisie manuelle' : 'Saisir manuellement'}
-        </Text>
-      </Pressable>
+      <View style={styles.actionRow}>
+        <Pressable
+          onPress={() => setMapPickerVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Choisir une destination sur la carte"
+          style={[
+            styles.mapPickButton,
+            { backgroundColor: theme.accentSoft, borderColor: theme.accent },
+          ]}
+        >
+          <Ionicons name="map-outline" size={18} color={theme.accentSoftText} />
+          <Text style={[styles.mapPickText, { color: theme.accentSoftText }]}>
+            Choisir sur la carte
+          </Text>
+        </Pressable>
+
+        <Pressable
+          onPress={() => setManualEntryVisible((current) => !current)}
+          accessibilityRole="button"
+          accessibilityLabel="Saisir une destination manuellement"
+          style={[styles.manualToggle, { borderColor: theme.border }]}
+        >
+          <Ionicons name="create-outline" size={18} color={theme.accent} />
+          <Text style={[styles.manualToggleText, { color: theme.text }]}>
+            {manualEntryVisible ? 'Masquer' : 'Saisir manuellement'}
+          </Text>
+        </Pressable>
+      </View>
+
+      <LocationPickerModal
+        visible={mapPickerVisible}
+        onClose={() => setMapPickerVisible(false)}
+        onSelectLocation={handleSelectFromMap}
+      />
 
       {manualEntryVisible ? (
         <View style={styles.manualEntry}>
@@ -390,6 +451,25 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 8,
   },
+  actionRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+    marginBottom: 14,
+  },
+  mapPickButton: {
+    minHeight: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 14,
+    borderWidth: 1,
+    borderRadius: 12,
+  },
+  mapPickText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
   manualToggle: {
     alignSelf: 'flex-start',
     minHeight: 40,
@@ -399,7 +479,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderWidth: 1,
     borderRadius: 12,
-    marginBottom: 16,
   },
   manualToggleText: {
     fontSize: 13,
