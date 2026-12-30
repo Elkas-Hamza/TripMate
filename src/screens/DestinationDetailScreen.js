@@ -28,9 +28,12 @@ export default function DestinationDetailScreen({ navigation, route }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const destination = getDestination(route.params?.destinationId);
+  const destination =
+    getDestination(route.params?.destinationId) || route.params?.destination;
   const [weather, setWeather] = useState(null);
-  const [weatherLoading, setWeatherLoading] = useState(Boolean(destination));
+  const hasCoordinates =
+    Number.isFinite(destination?.latitude) && Number.isFinite(destination?.longitude);
+  const [weatherLoading, setWeatherLoading] = useState(Boolean(destination && hasCoordinates));
   const dates = useMemo(() => {
     const start = new Date();
     start.setHours(0, 0, 0, 0);
@@ -40,7 +43,8 @@ export default function DestinationDetailScreen({ navigation, route }) {
   }, []);
 
   useEffect(() => {
-    if (!destination) return;
+    if (!destination || !hasCoordinates) return;
+
     let active = true;
     fetchTripWeather({
       latitude: destination.latitude,
@@ -61,7 +65,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
     return () => {
       active = false;
     };
-  }, [destination, dates]);
+  }, [destination, dates, hasCoordinates]);
 
   if (!destination) {
     return (
@@ -96,9 +100,18 @@ export default function DestinationDetailScreen({ navigation, route }) {
             </View>
           </View>
           <View style={styles.heroFooter}>
-            <Text style={styles.heroTitle}>{destination.name}</Text>
+            <Text style={styles.heroTitle}>
+              {destination.name || destination.city || destination.place || 'Destination'}
+            </Text>
             <Text style={styles.heroCountry}>
-              {destination.country} ({destination.countryCode}) · {destination.region}
+              {[
+                destination.countryCode
+                  ? `${destination.country || 'Pays'} (${destination.countryCode})`
+                  : destination.country,
+                destination.region,
+              ]
+                .filter(Boolean)
+                .join(' · ') || 'Informations de localisation indisponibles'}
             </Text>
           </View>
         </View>
@@ -106,17 +119,23 @@ export default function DestinationDetailScreen({ navigation, route }) {
         <View style={[styles.infoCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
           <View style={styles.infoItem}>
             <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>CAPITALE</Text>
-            <Text style={[styles.infoValue, { color: theme.text }]}>{destination.capital}</Text>
+            <Text style={[styles.infoValue, { color: theme.text }]}>
+              {destination.capital || 'Non renseignée'}
+            </Text>
           </View>
           <View style={[styles.infoDivider, { backgroundColor: theme.border }]} />
           <View style={styles.infoItem}>
             <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>LANGUE</Text>
-            <Text style={[styles.infoValue, { color: theme.text }]}>{destination.language}</Text>
+            <Text style={[styles.infoValue, { color: theme.text }]}>
+              {destination.language || 'Non renseignée'}
+            </Text>
           </View>
           <View style={[styles.infoDivider, { backgroundColor: theme.border }]} />
           <View style={styles.infoItem}>
             <Text style={[styles.infoLabel, { color: theme.textSecondary }]}>MONNAIE</Text>
-            <Text style={[styles.infoValue, { color: theme.text }]}>{destination.currency}</Text>
+            <Text style={[styles.infoValue, { color: theme.text }]}>
+              {destination.currency || 'Non renseignée'}
+            </Text>
           </View>
         </View>
 
@@ -129,6 +148,12 @@ export default function DestinationDetailScreen({ navigation, route }) {
             {weatherLoading ? (
               <View style={styles.weatherState}>
                 <Text style={[styles.weatherStateText, { color: theme.textSecondary }]}>Chargement météo...</Text>
+              </View>
+            ) : !hasCoordinates ? (
+              <View style={styles.weatherState}>
+                <Text style={[styles.weatherStateText, { color: theme.textSecondary }]}>
+                  Prévisions indisponibles pour cette destination
+                </Text>
               </View>
             ) : forecast.length ? (
               forecast.map((day, index) => {
@@ -166,7 +191,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
           <Text style={[styles.sectionTitle, { color: theme.text, marginTop: 20 }]}>À PROPOS</Text>
           <View style={[styles.descriptionCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
-              {destination.description}
+              {destination.description || 'Aucune description disponible pour cette destination.'}
             </Text>
           </View>
 
