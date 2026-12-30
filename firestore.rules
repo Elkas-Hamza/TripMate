@@ -2,12 +2,38 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Each signed-in user can only read/write their own document and subcollections
-    // (favorites, planning).
+    // Shared, non-user-specific catalog. Writes are performed only by trusted admin tooling.
+    match /destinations/{destinationId} {
+      allow read: if true;
+      allow write: if false;
+    }
+
+    // Trips live in a separate top-level collection and belong to their creator.
+    match /trips/{tripId} {
+      allow create: if request.auth != null
+        && request.resource.data.ownerId == request.auth.uid;
+      allow read, delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
+      allow update: if request.auth != null
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId;
+    }
+
     match /users/{userId} {
       allow read, write: if request.auth != null && request.auth.uid == userId;
 
-      match /{document=**} {
+      match /favorites/{favoriteId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      match /planning/{planningId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+
+      // Temporary compatibility for older app versions that still write here.
+      // New app versions write to the root /trips collection. Remove legacy create/update
+      // after all teammates have upgraded; retain read/delete until migration is complete.
+      match /trips/{tripId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
     }

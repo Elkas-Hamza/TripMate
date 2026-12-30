@@ -30,10 +30,13 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
+# local env files and Firebase admin credentials
 .env
 .env*.local
 !.env.example
+*service-account*.json
+firebase-adminsdk-*.json
+firestore.rules
 
 # typescript
 *.tsbuildinfo

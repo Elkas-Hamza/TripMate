@@ -35,7 +35,7 @@ TripMate is a mobile travel application built with React Native and Expo.
    cp .env.example .env
    ```
 
-   Fill in the `EXPO_PUBLIC_FIREBASE_*` values from your Firebase web app config, enable Email/Password authentication, and publish the Firestore rules from `firestore.rules`. See [`docs/firebase-setup.md`](docs/firebase-setup.md) for the full guide.
+   Fill in the `EXPO_PUBLIC_FIREBASE_*` values from your Firebase web app config, enable Email/Password authentication, publish the Firestore rules from `firestore.rules`, and seed the shared destination catalog with `npm run seed:destinations`. See [`docs/firebase-setup.md`](docs/firebase-setup.md) for the full guide.
 
 5. Start the Expo development server:
 
