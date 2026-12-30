@@ -336,7 +336,7 @@ export default function CreateTripScreen({
             </Text>
             <Text style={[styles.description, { color: theme.textSecondary }]}>
               Choisissez un titre et définissez le budget prévu. Il sera synchronisé avec
-              votre itinéraire et l’onglet Budget.
+              votre itinéraire et le suivi du budget.
             </Text>
             <InputField
               label="Titre du voyage"
@@ -362,7 +362,7 @@ export default function CreateTripScreen({
               placeholder="Ex. 5000"
               keyboardType="numeric"
               icon="wallet-outline"
-              hint="Modifiable à tout moment dans l’onglet Budget."
+              hint="Modifiable à tout moment depuis le budget du voyage."
               error={budgetError}
               style={styles.fieldSpacing}
             />

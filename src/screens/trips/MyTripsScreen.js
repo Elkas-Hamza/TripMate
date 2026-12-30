@@ -101,7 +101,7 @@ export default function MyTripsScreen({ navigation }) {
   const openBudget = useCallback(
     (trip) => {
       setSelectedTripId(trip.id);
-      navigation.navigate('Budget');
+      navigation.navigate('Budget', { tripId: trip.id });
     },
     [navigation, setSelectedTripId]
   );

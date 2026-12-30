@@ -113,7 +113,7 @@ export default function ItineraryScreen({ navigation, route }) {
 
   const openBudgetForTrip = () => {
     setSelectedTripId(trip.id);
-    navigation.navigate('Main', { screen: 'Budget' });
+    navigation.navigate('Budget', { tripId: trip.id });
   };
 
   return (

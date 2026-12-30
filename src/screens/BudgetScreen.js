@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -19,6 +19,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useTripPlanning } from '../context/TripPlanningContext';
 import Button from '../components/ui/Button';
+import IconButton from '../components/IconButton';
 import {
   BUDGET_CATEGORIES,
   formatTripDateRange,
@@ -27,7 +28,7 @@ import {
   getTripTotalSpent,
 } from '../utils/tripPlanning';
 
-export default function BudgetScreen({ navigation }) {
+export default function BudgetScreen({ navigation, route }) {
   const { theme } = useTheme();
   const insets = useSafeAreaInsets();
   const isDark = theme.mode === 'dark';
@@ -47,6 +48,14 @@ export default function BudgetScreen({ navigation }) {
     updateExpense,
     deleteExpense,
   } = useTripPlanning();
+
+  const tripIdParam = route?.params?.tripId;
+
+  useEffect(() => {
+    if (tripIdParam) {
+      setSelectedTripId(tripIdParam);
+    }
+  }, [tripIdParam, setSelectedTripId]);
 
   const colors = {
     bg: theme.background,
@@ -262,7 +271,10 @@ export default function BudgetScreen({ navigation }) {
         ]}
       >
         <View style={styles.headerRow}>
-          <View>
+          {navigation?.canGoBack() ? (
+            <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
+          ) : null}
+          <View style={{ flex: 1 }}>
             <Text style={[styles.header, { color: colors.text }]}>Budget</Text>
             <Text style={[styles.subHeader, { color: colors.textMuted }]}>
               Gérez le budget de chaque voyage
@@ -305,6 +317,9 @@ export default function BudgetScreen({ navigation }) {
       ]}
     >
       <View style={styles.headerRow}>
+        {navigation?.canGoBack() ? (
+          <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
+        ) : null}
         <View style={{ flex: 1 }}>
           <Text style={[styles.header, { color: colors.text }]}>Budget</Text>
           <Text style={[styles.subHeader, { color: colors.textMuted }]}>

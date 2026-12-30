@@ -10,6 +10,7 @@ import FavoritesScreen from '../screens/FavoritesScreen';
 import DestinationDetailScreen from '../screens/DestinationDetailScreen';
 import CreateTripScreen from '../screens/trips/CreateTripScreen';
 import ItineraryScreen from '../screens/ItineraryScreen';
+import BudgetScreen from '../screens/BudgetScreen';
 import LoginScreen from '../screens/auth/LoginScreen';
 import SignupScreen from '../screens/auth/SignupScreen';
 
@@ -48,6 +49,7 @@ export default function RootNavigator() {
             <Stack.Screen name="DestinationDetail" component={DestinationDetailScreen} />
             <Stack.Screen name="CreateTrip" component={CreateTripScreen} />
             <Stack.Screen name="TripItinerary" component={ItineraryScreen} />
+            <Stack.Screen name="Budget" component={BudgetScreen} />
           </>
         ) : (
           <>
