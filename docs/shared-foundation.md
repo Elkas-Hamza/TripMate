@@ -43,10 +43,13 @@ users/{uid}/planning/current
   days, startDate, activities, expenses, budgetLimit, updatedAt
 
 trips/{tripId}
-  ownerId, title, startDate, endDate, duration, destinations, createdAt, updatedAt
+  ownerId, isPublic, title, startDate, endDate, duration, destinations, createdAt, updatedAt
+
+users/{uid}/enrolledTrips/{tripId}
+  tripId, joinedAt
 ```
 
-Les règles de sécurité sont dans `firestore.rules` : chaque utilisateur ne peut lire/écrire que son propre document et ses sous-collections.
+Les règles sont dans `firestore.rules` : les voyages publics sont visibles aux utilisateurs connectés, mais seul leur propriétaire peut les modifier ou les supprimer. Une inscription est privée et créée immédiatement sous le compte de l'utilisateur.
 
 ## Auth
 

@@ -2,21 +2,23 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Shared, non-user-specific catalog. Writes are performed only by trusted admin tooling.
+    // Shared destination catalog is public; only trusted admin tooling writes it.
     match /destinations/{destinationId} {
       allow read: if true;
       allow write: if false;
     }
 
-    // Trips live in a separate top-level collection and belong to their creator.
+    // Trip owners control their trips. Only explicitly published trips are browseable.
     match /trips/{tripId} {
       allow create: if request.auth != null
         && request.resource.data.ownerId == request.auth.uid;
-      allow read, delete: if request.auth != null
-        && resource.data.ownerId == request.auth.uid;
+      allow read: if request.auth != null
+        && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
       allow update: if request.auth != null
         && resource.data.ownerId == request.auth.uid
         && request.resource.data.ownerId == resource.data.ownerId;
+      allow delete: if request.auth != null
+        && resource.data.ownerId == request.auth.uid;
     }
 
     match /users/{userId} {
@@ -30,9 +32,19 @@ service cloud.firestore {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }
 
+      // A user can only create/read/delete their own enrollment in a public trip.
+      match /enrolledTrips/{tripId} {
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && request.resource.data.tripId == tripId
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.isPublic == true
+          && get(/databases/$(database)/documents/trips/$(tripId)).data.ownerId != userId;
+        allow read, delete: if request.auth != null && request.auth.uid == userId;
+        allow update: if false;
+      }
+
       // Temporary compatibility for older app versions that still write here.
-      // New app versions write to the root /trips collection. Remove legacy create/update
-      // after all teammates have upgraded; retain read/delete until migration is complete.
+      // Remove after the team has upgraded and legacy trips have migrated.
       match /trips/{tripId} {
         allow read, write: if request.auth != null && request.auth.uid == userId;
       }

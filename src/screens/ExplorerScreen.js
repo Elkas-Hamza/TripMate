@@ -1,24 +1,60 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  ActivityIndicator,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DestinationImage from '../components/DestinationImage';
-import IconButton from '../components/IconButton';
 import ThemeToggleButton from '../components/ThemeToggleButton';
 import Button from '../components/ui/Button';
+import Card from '../components/ui/Card';
+import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
-import { subscribeDestinations } from '../services/firestore/destinations';
+import {
+  enrollInTrip,
+  subscribePublicTrips,
+  subscribeUserEnrollments,
+} from '../services/firestore/trips';
 
-const FILTERS = ['Tout', 'Montagnes', 'Îles', 'Plages', 'Villes'];
+function parseTripDate(value) {
+  if (typeof value !== 'string') return null;
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
-export default function ExplorerScreen({ navigation }) {
+function formatTripDates(startDate, endDate) {
+  const start = parseTripDate(startDate);
+  const end = parseTripDate(endDate);
+  if (!start || !end) return 'Dates non renseignées';
+  const options = { day: 'numeric', month: 'short', year: 'numeric' };
+  return `${start.toLocaleDateString('fr-FR', options)} – ${end.toLocaleDateString('fr-FR', options)}`;
+}
+
+function getDestinationNames(destinations) {
+  if (!Array.isArray(destinations)) return [];
+  return destinations
+    .map((destination) => destination.name || destination.city || destination.place)
+    .filter(Boolean);
+}
+
+export default function ExplorerScreen() {
   const { theme } = useTheme();
+  const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState('Tout');
-  const [destinations, setDestinations] = useState([]);
+  const [trips, setTrips] = useState([]);
+  const [enrolledTripIds, setEnrolledTripIds] = useState([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(null);
+  const [joinError, setJoinError] = useState(null);
+  const [joiningId, setJoiningId] = useState(null);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
@@ -26,16 +62,16 @@ export default function ExplorerScreen({ navigation }) {
     let unsubscribe = () => {};
 
     try {
-      unsubscribe = subscribeDestinations(
+      unsubscribe = subscribePublicTrips(
         (items) => {
           if (!active) return;
-          setDestinations(items);
+          setTrips(items);
           setLoadError(null);
           setLoading(false);
         },
         (error) => {
           if (!active) return;
-          console.warn('Chargement du catalogue Firestore impossible', error);
+          console.warn('Chargement des voyages publics impossible', error);
           setLoadError(error);
           setLoading(false);
         }
@@ -43,7 +79,7 @@ export default function ExplorerScreen({ navigation }) {
     } catch (error) {
       Promise.resolve().then(() => {
         if (!active) return;
-        console.warn('Abonnement au catalogue impossible', error);
+        console.warn('Abonnement aux voyages publics impossible', error);
         setLoadError(error);
         setLoading(false);
       });
@@ -55,22 +91,49 @@ export default function ExplorerScreen({ navigation }) {
     };
   }, [retryKey]);
 
-  const filteredDestinations = useMemo(() => {
-    const normalizedQuery = query.trim().toLocaleLowerCase('fr');
-    return destinations.filter((destination) => {
-      const matchesFilter =
-        filter === 'Tout' ||
-        destination.category === filter ||
-        (filter === 'Plages' && destination.category === 'Îles');
-      const matchesQuery =
-        !normalizedQuery ||
-        String(destination.name || '').toLocaleLowerCase('fr').includes(normalizedQuery) ||
-        String(destination.country || '').toLocaleLowerCase('fr').includes(normalizedQuery);
-      return matchesFilter && matchesQuery;
-    });
-  }, [destinations, filter, query]);
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    return subscribeUserEnrollments(
+      user.id,
+      setEnrolledTripIds,
+      (error) => console.warn('Chargement des inscriptions impossible', error)
+    );
+  }, [user?.id]);
 
-  const popularDestinations = destinations.slice(0, 2);
+  const filteredTrips = useMemo(() => {
+    const normalizedQuery = query.trim().toLocaleLowerCase('fr');
+    if (!normalizedQuery) return trips;
+
+    return trips.filter((trip) => {
+      const destinationNames = getDestinationNames(trip.destinations).join(' ');
+      const searchableText = `${trip.title || ''} ${destinationNames}`.toLocaleLowerCase('fr');
+      return searchableText.includes(normalizedQuery);
+    });
+  }, [query, trips]);
+
+  const joinTrip = async (trip) => {
+    if (!user?.id || joiningId) return;
+    setJoiningId(trip.id);
+    setJoinError(null);
+
+    try {
+      await enrollInTrip(user.id, trip.id);
+      setEnrolledTripIds((current) =>
+        current.includes(trip.id) ? current : [...current, trip.id]
+      );
+    } catch (error) {
+      console.warn('Inscription au voyage impossible', error);
+      setJoinError({ tripId: trip.id, message: error.message || 'Réessayez plus tard.' });
+    } finally {
+      setJoiningId(null);
+    }
+  };
+
+  const retryLoading = () => {
+    setLoading(true);
+    setLoadError(null);
+    setRetryKey((current) => current + 1);
+  };
 
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
@@ -83,11 +146,13 @@ export default function ExplorerScreen({ navigation }) {
         keyboardShouldPersistTaps="handled"
       >
         <View style={styles.header}>
-          <Text style={[styles.title, { color: theme.text }]}>Explorer</Text>
-          <View style={styles.headerActions}>
-            <ThemeToggleButton />
-            <IconButton name="heart-outline" onPress={() => navigation.navigate('Favoris')} />
+          <View style={styles.heading}>
+            <Text style={[styles.title, { color: theme.text }]}>Explorer</Text>
+            <Text style={[styles.subtitle, { color: theme.textSecondary }]}>
+              Découvrez des voyages à rejoindre
+            </Text>
           </View>
+          <ThemeToggleButton />
         </View>
 
         <View style={[styles.searchRow, { backgroundColor: theme.surface, borderColor: theme.border }]}>
@@ -95,310 +160,151 @@ export default function ExplorerScreen({ navigation }) {
           <TextInput
             value={query}
             onChangeText={setQuery}
-            placeholder="Ville ou pays..."
+            placeholder="Titre ou destination..."
             placeholderTextColor={theme.textSecondary}
             style={[styles.searchInput, { color: theme.text }]}
             returnKeyType="search"
           />
-          <View style={[styles.filterDivider, { backgroundColor: theme.border }]} />
-          <Pressable
-            onPress={() => setFilter(filter === 'Tout' ? 'Montagnes' : 'Tout')}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel="Changer les filtres"
-          >
-            <Ionicons name="options-outline" size={22} color={theme.text} />
-          </Pressable>
         </View>
 
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filters}
-        >
-          {FILTERS.map((item) => {
-            const selected = item === filter;
-            return (
-              <Pressable
-                key={item}
-                onPress={() => setFilter(item)}
-                style={[
-                  styles.filter,
-                  {
-                    backgroundColor: selected ? theme.accent : theme.surface,
-                    borderColor: selected ? theme.accent : theme.chipBorder,
-                  },
-                ]}
-              >
-                <Text style={[styles.filterText, { color: selected ? theme.accentText : theme.text }]}>
-                  {item}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
+        <Text style={[styles.resultsTitle, { color: theme.textSecondary }]}>VOYAGES PUBLICS</Text>
 
-        {!loading && !loadError && filter === 'Tout' && !query ? (
-          <View style={styles.popularSection}>
-            <Text style={[styles.sectionTitle, { color: theme.textSecondary }]}>
-              DESTINATIONS POPULAIRES
-            </Text>
-            <View style={styles.popularRow}>
-              {popularDestinations.map((item) => (
-                <Pressable
-                  key={item.id}
-                  onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
-                  style={[styles.popularCard, { borderColor: theme.border }]}
-                >
-                  <DestinationImage source={item.image} />
-                  <View style={styles.popularShade} />
-                  <Text style={styles.popularName}>{item.name}</Text>
-                  <View style={styles.popularFooter}>
-                    <Text style={styles.popularCountry}>{item.country}</Text>
-                    <View style={styles.rating}>
-                      <Ionicons name="star" size={14} color={theme.accent} />
-                      <Text style={[styles.ratingText, { color: theme.accent }]}>{item.rating}</Text>
-                    </View>
-                  </View>
-                </Pressable>
-              ))}
-            </View>
+        {loading ? (
+          <View style={styles.centerState}>
+            <ActivityIndicator color={theme.accent} />
+            <Text style={[styles.stateText, { color: theme.textSecondary }]}>Chargement des voyages…</Text>
           </View>
-        ) : null}
+        ) : loadError ? (
+          <View style={styles.centerState}>
+            <Ionicons name="cloud-offline-outline" size={38} color={theme.danger} />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>Impossible de charger les voyages.</Text>
+            <Text style={[styles.stateText, { color: theme.textSecondary }]}>
+              Vérifiez les règles Firestore et votre connexion.
+            </Text>
+            <Button title="Réessayer" icon="refresh-outline" onPress={retryLoading} style={styles.retryButton} />
+          </View>
+        ) : filteredTrips.length === 0 ? (
+          <View style={[styles.emptyState, { backgroundColor: theme.surface, borderColor: theme.border }]}>
+            <Ionicons name="airplane-outline" size={38} color={theme.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: theme.text }]}>
+              {trips.length === 0 ? 'Aucun voyage public pour le moment' : 'Aucun résultat trouvé'}
+            </Text>
+            <Text style={[styles.stateText, { color: theme.textSecondary }]}>
+              {trips.length === 0
+                ? 'Les créateurs peuvent publier un voyage dans Mes voyages pour le proposer ici.'
+                : 'Essayez un autre titre ou une autre destination.'}
+            </Text>
+          </View>
+        ) : (
+          <View style={styles.tripList}>
+            {filteredTrips.map((trip) => {
+              const destinations = Array.isArray(trip.destinations) ? trip.destinations : [];
+              const firstDestination = destinations[0];
+              const destinationNames = getDestinationNames(destinations);
+              const isOwner = trip.ownerId === user?.id;
+              const isEnrolled = enrolledTripIds.includes(trip.id);
+              const isJoining = joiningId === trip.id;
 
-        <Text style={[styles.resultsTitle, { color: theme.textSecondary }]}>RÉSULTATS</Text>
-        <View style={[styles.resultsCard, { backgroundColor: theme.surface, borderColor: theme.border }]}>
-          {loading ? (
-            <View style={styles.empty}>
-              <ActivityIndicator color={theme.accent} />
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>Chargement des destinations…</Text>
-            </View>
-          ) : loadError ? (
-            <View style={styles.empty}>
-              <Ionicons name="cloud-offline-outline" size={36} color={theme.danger} />
-              <Text style={[styles.emptyText, { color: theme.text }]}>Impossible de charger le catalogue.</Text>
-              <Text style={[styles.errorHint, { color: theme.textSecondary }]}>Vérifiez votre connexion et les règles Firestore.</Text>
-              <Button
-                title="Réessayer"
-                icon="refresh-outline"
-                onPress={() => {
-                  setLoading(true);
-                  setLoadError(null);
-                  setRetryKey((current) => current + 1);
-                }}
-                style={styles.retryButton}
-              />
-            </View>
-          ) : filteredDestinations.length === 0 ? (
-            <View style={styles.empty}>
-              <Ionicons name="search-outline" size={36} color={theme.textSecondary} />
-              <Text style={[styles.emptyText, { color: theme.textSecondary }]}>
-                {destinations.length === 0 ? 'Aucune destination disponible.' : 'Aucun résultat trouvé'}
-              </Text>
-              {destinations.length === 0 ? (
-                <Text style={[styles.errorHint, { color: theme.textSecondary }]}>Ajoutez la collection destinations dans Firestore.</Text>
-              ) : null}
-            </View>
-          ) : (
-            filteredDestinations.map((item, index) => (
-              <View key={item.id}>
-                {index > 0 ? <View style={[styles.resultDivider, { backgroundColor: theme.border }]} /> : null}
-                <Pressable
-                  onPress={() => navigation.navigate('DestinationDetail', { destinationId: item.id })}
-                  style={styles.resultRow}
-                >
-                  <View style={[styles.resultImage, { backgroundColor: theme.placeholder }]}>
-                    <DestinationImage source={item.image} />
+              return (
+                <Card key={trip.id} style={styles.tripCard} contentStyle={styles.tripCardContent}>
+                  <View style={[styles.tripImage, { backgroundColor: theme.placeholder }]}>
+                    <DestinationImage source={firstDestination?.image} />
                   </View>
-                  <View style={styles.resultText}>
-                    <Text style={[styles.resultName, { color: theme.text }]}>{item.name}</Text>
-                    <Text style={[styles.resultCountry, { color: theme.textSecondary }]}>{item.country}</Text>
+                  <View style={styles.tripDetails}>
+                    <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={2}>
+                      {trip.title || 'Voyage sans titre'}
+                    </Text>
+                    <Text style={[styles.tripDestinations, { color: theme.textSecondary }]} numberOfLines={2}>
+                      {destinationNames.join(' · ') || 'Destination non renseignée'}
+                    </Text>
+                    <View style={styles.metaRow}>
+                      <Ionicons name="calendar-outline" size={16} color={theme.accent} />
+                      <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                        {formatTripDates(trip.startDate, trip.endDate)}
+                      </Text>
+                    </View>
+                    <View style={styles.metaRow}>
+                      <Ionicons name="time-outline" size={16} color={theme.accent} />
+                      <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                        {trip.duration || destinations.length} jour{(trip.duration || destinations.length) === 1 ? '' : 's'}
+                      </Text>
+                    </View>
+                    {isOwner ? (
+                      <Button title="Votre voyage" disabled style={styles.joinButton} />
+                    ) : isEnrolled ? (
+                      <Button title="Inscrit" icon="checkmark-circle-outline" disabled style={styles.joinButton} />
+                    ) : (
+                      <Button
+                        title="Rejoindre ce voyage"
+                        icon="airplane-outline"
+                        loading={isJoining}
+                        loadingTitle="Inscription…"
+                        disabled={Boolean(joiningId)}
+                        onPress={() => joinTrip(trip)}
+                        style={styles.joinButton}
+                      />
+                    )}
+                    {joinError?.tripId === trip.id ? (
+                      <Text style={[styles.joinError, { color: theme.danger }]}>{joinError.message}</Text>
+                    ) : null}
                   </View>
-                  <View style={styles.rating}>
-                    <Ionicons name="star" size={15} color={theme.accent} />
-                    <Text style={[styles.resultRating, { color: theme.text }]}>{item.rating}</Text>
-                  </View>
-                </Pressable>
-              </View>
-            ))
-          )}
-        </View>
+                </Card>
+              );
+            })}
+          </View>
+        )}
       </ScrollView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: {
-    flex: 1,
-  },
-  content: {
-    paddingHorizontal: 20,
-  },
+  screen: { flex: 1 },
+  content: { paddingHorizontal: 20 },
   header: {
-    height: 54,
+    minHeight: 54,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    marginBottom: 16,
   },
-  title: {
-    fontSize: 26,
-    fontWeight: '700',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
+  heading: { flex: 1, gap: 3 },
+  title: { fontSize: 26, fontWeight: '700' },
+  subtitle: { fontSize: 14 },
   searchRow: {
-    height: 58,
+    height: 54,
     borderWidth: 1,
     borderRadius: 12,
     flexDirection: 'row',
     alignItems: 'center',
     paddingHorizontal: 14,
-    marginTop: 10,
-  },
-  searchInput: {
-    flex: 1,
-    height: '100%',
-    paddingHorizontal: 10,
-    fontSize: 15,
-  },
-  filterDivider: {
-    width: 1,
-    height: 28,
-    marginRight: 12,
-  },
-  filters: {
-    gap: 8,
-    paddingVertical: 14,
-  },
-  filter: {
-    height: 42,
-    borderWidth: 1,
-    borderRadius: 21,
-    paddingHorizontal: 18,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  filterText: {
-    fontSize: 14,
-    fontWeight: '600',
-  },
-  popularSection: {
-    marginBottom: 20,
-  },
-  sectionTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 10,
-  },
-  popularRow: {
-    flexDirection: 'row',
+    marginBottom: 22,
     gap: 10,
   },
-  popularCard: {
-    flex: 1,
-    height: 190,
-    borderWidth: 1,
-    borderRadius: 14,
-    overflow: 'hidden',
-  },
-  popularShade: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(0, 0, 0, 0.28)',
-  },
-  popularName: {
-    position: 'absolute',
-    left: 12,
-    bottom: 52,
-    color: '#FFFFFF',
-    fontSize: 17,
-    fontWeight: '700',
-  },
-  popularFooter: {
-    position: 'absolute',
-    left: 12,
-    right: 12,
-    bottom: 10,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#FFFFFF',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 10,
-  },
-  popularCountry: {
-    color: '#555555',
-    fontSize: 13,
-  },
-  rating: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 4,
-  },
-  ratingText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  resultsTitle: {
-    fontSize: 12,
-    fontWeight: '700',
-    marginBottom: 8,
-  },
-  resultsCard: {
-    borderWidth: 1,
-    borderRadius: 14,
-    paddingHorizontal: 12,
-  },
-  resultRow: {
-    height: 92,
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  resultDivider: {
-    height: 1,
-  },
-  resultImage: {
-    width: 72,
-    height: 68,
-    borderRadius: 10,
-    overflow: 'hidden',
-  },
-  resultText: {
-    flex: 1,
-    marginLeft: 12,
-  },
-  resultName: {
-    fontSize: 16,
-    fontWeight: '700',
-  },
-  resultCountry: {
-    fontSize: 13,
-    marginTop: 2,
-  },
-  resultRating: {
-    fontSize: 13,
-  },
-  empty: {
-    height: 140,
+  searchInput: { flex: 1, height: '100%', fontSize: 15 },
+  resultsTitle: { fontSize: 12, fontWeight: '700', marginBottom: 10 },
+  tripList: { gap: 14 },
+  tripCard: { padding: 0, overflow: 'hidden' },
+  tripCardContent: { flex: 1 },
+  tripImage: { height: 160 },
+  tripDetails: { padding: 16, gap: 8 },
+  tripTitle: { fontSize: 18, fontWeight: '700' },
+  tripDestinations: { fontSize: 14, lineHeight: 20 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  metaText: { fontSize: 13, flexShrink: 1 },
+  joinButton: { marginTop: 6 },
+  joinError: { fontSize: 13, marginTop: 2 },
+  centerState: { flex: 1, minHeight: 280, alignItems: 'center', justifyContent: 'center', gap: 12 },
+  emptyState: {
+    minHeight: 220,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: 18,
+    padding: 24,
+    gap: 10,
   },
-  emptyText: {
-    fontSize: 14,
-    marginTop: 8,
-    textAlign: 'center',
-  },
-  errorHint: {
-    fontSize: 13,
-    textAlign: 'center',
-    marginTop: 4,
-  },
-  retryButton: {
-    marginTop: 10,
-    minWidth: 140,
-  },
+  emptyTitle: { fontSize: 17, fontWeight: '700', textAlign: 'center' },
+  stateText: { fontSize: 14, textAlign: 'center', lineHeight: 20 },
+  retryButton: { minWidth: 150, marginTop: 6 },
 });

@@ -6,6 +6,7 @@ import {
   getDocs,
   onSnapshot,
   query,
+  runTransaction,
   setDoc,
   updateDoc,
   where,
@@ -81,6 +82,55 @@ export function subscribeTrips(uid, onData, onError) {
     cancelled = true;
     unsubscribe();
   };
+}
+
+export function subscribePublicTrips(onData, onError) {
+  const publicTripsQuery = query(tripsCollection(), where('isPublic', '==', true));
+  return onSnapshot(
+    publicTripsQuery,
+    (snapshot) => {
+      const trips = snapshot.docs
+        .map((tripDocument) => ({ ...tripDocument.data(), id: tripDocument.id }))
+        .sort((first, second) =>
+          String(first.startDate || '').localeCompare(String(second.startDate || ''))
+        );
+      onData(trips);
+    },
+    onError
+  );
+}
+
+export function subscribeUserEnrollments(uid, onData, onError) {
+  return onSnapshot(
+    collection(getFirebaseDb(), 'users', uid, 'enrolledTrips'),
+    (snapshot) => onData(snapshot.docs.map((enrollment) => enrollment.id)),
+    onError
+  );
+}
+
+export async function enrollInTrip(uid, tripId) {
+  const db = getFirebaseDb();
+  const tripRef = doc(tripsCollection(), tripId);
+  const enrollmentRef = doc(db, 'users', uid, 'enrolledTrips', tripId);
+
+  return runTransaction(db, async (transaction) => {
+    const tripSnapshot = await transaction.get(tripRef);
+    if (!tripSnapshot.exists() || tripSnapshot.data().isPublic !== true) {
+      throw new Error('Ce voyage n’est plus disponible dans Explorer.');
+    }
+    if (tripSnapshot.data().ownerId === uid) {
+      throw new Error('Vous ne pouvez pas rejoindre votre propre voyage.');
+    }
+
+    const enrollmentSnapshot = await transaction.get(enrollmentRef);
+    if (enrollmentSnapshot.exists()) return false;
+
+    transaction.set(enrollmentRef, {
+      tripId,
+      joinedAt: new Date().toISOString(),
+    });
+    return true;
+  });
 }
 
 export async function createTrip(uid, data) {

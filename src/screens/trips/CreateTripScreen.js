@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Button from '../../components/ui/Button';
 import IconButton from '../../components/IconButton';
@@ -89,6 +89,7 @@ export default function CreateTripScreen({
   const [selectedDestinations, setSelectedDestinations] = useState(() =>
     Array.isArray(initialTrip?.destinations) ? [...initialTrip.destinations] : []
   );
+  const [isPublic, setIsPublic] = useState(() => initialTrip?.isPublic === true);
   const [titleError, setTitleError] = useState('');
   const [dateError, setDateError] = useState('');
   const [destinationError, setDestinationError] = useState('');
@@ -160,6 +161,7 @@ export default function CreateTripScreen({
         endDate: toDateString(endDate),
         duration: durationInDays(startDate, endDate),
         destinations: selectedDestinations,
+        isPublic,
       };
 
       if (editing) {
@@ -297,6 +299,26 @@ export default function CreateTripScreen({
                 setSelectedDestinations((current) => moveDestination(current, id, targetIndex));
               }}
             />
+            <View
+              style={[
+                styles.publishCard,
+                { backgroundColor: theme.surface, borderColor: theme.border },
+              ]}
+            >
+              <View style={styles.publishText}>
+                <Text style={[styles.publishTitle, { color: theme.text }]}>Publier dans Explorer</Text>
+                <Text style={[styles.publishHint, { color: theme.textSecondary }]}>
+                  Les utilisateurs connectés pourront voir ce voyage et le rejoindre immédiatement.
+                </Text>
+              </View>
+              <Switch
+                value={isPublic}
+                onValueChange={setIsPublic}
+                trackColor={{ false: theme.chipBorder, true: theme.accent }}
+                thumbColor="#FFFFFF"
+                accessibilityLabel="Publier le voyage dans Explorer"
+              />
+            </View>
             {destinationError ? (
               <Text style={[styles.validationError, { color: theme.danger }]}>
                 {destinationError}
@@ -389,6 +411,27 @@ const styles = StyleSheet.create({
   durationText: {
     fontSize: 13,
     fontWeight: '700',
+  },
+  publishCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 12,
+    marginTop: 20,
+  },
+  publishText: {
+    flex: 1,
+    gap: 4,
+  },
+  publishTitle: {
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  publishHint: {
+    fontSize: 12,
+    lineHeight: 17,
   },
   validationError: {
     fontSize: 13,
