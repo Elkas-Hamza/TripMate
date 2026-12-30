@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -44,7 +45,7 @@ function getDestinationNames(destinations) {
     .filter(Boolean);
 }
 
-export default function ExplorerScreen() {
+export default function ExplorerScreen({ navigation }) {
   const { theme } = useTheme();
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
@@ -204,31 +205,46 @@ export default function ExplorerScreen() {
               const isOwner = trip.ownerId === user?.id;
               const isEnrolled = enrolledTripIds.includes(trip.id);
               const isJoining = joiningId === trip.id;
+              const tripTitle = trip.title || 'Voyage sans titre';
 
               return (
                 <Card key={trip.id} style={styles.tripCard} contentStyle={styles.tripCardContent}>
-                  <View style={[styles.tripImage, { backgroundColor: theme.placeholder }]}>
-                    <DestinationImage source={firstDestination?.image} />
-                  </View>
-                  <View style={styles.tripDetails}>
-                    <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={2}>
-                      {trip.title || 'Voyage sans titre'}
-                    </Text>
-                    <Text style={[styles.tripDestinations, { color: theme.textSecondary }]} numberOfLines={2}>
-                      {destinationNames.join(' · ') || 'Destination non renseignée'}
-                    </Text>
-                    <View style={styles.metaRow}>
-                      <Ionicons name="calendar-outline" size={16} color={theme.accent} />
-                      <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-                        {formatTripDates(trip.startDate, trip.endDate)}
-                      </Text>
+                  <Pressable
+                    onPress={() =>
+                      navigation.navigate('DestinationDetail', {
+                        destinationId: firstDestination?.id,
+                        destination: firstDestination,
+                      })
+                    }
+                    accessibilityRole="button"
+                    accessibilityLabel={`${tripTitle} – Voir les détails`}
+                    style={({ pressed }) => pressed && styles.tripPressable}
+                  >
+                    <View style={[styles.tripImage, { backgroundColor: theme.placeholder }]}>
+                      <DestinationImage source={firstDestination?.image} />
                     </View>
-                    <View style={styles.metaRow}>
-                      <Ionicons name="time-outline" size={16} color={theme.accent} />
-                      <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-                        {trip.duration || destinations.length} jour{(trip.duration || destinations.length) === 1 ? '' : 's'}
+                    <View style={styles.tripDetails}>
+                      <Text style={[styles.tripTitle, { color: theme.text }]} numberOfLines={2}>
+                        {tripTitle}
                       </Text>
+                      <Text style={[styles.tripDestinations, { color: theme.textSecondary }]} numberOfLines={2}>
+                        {destinationNames.join(' · ') || 'Destination non renseignée'}
+                      </Text>
+                      <View style={styles.metaRow}>
+                        <Ionicons name="calendar-outline" size={16} color={theme.accent} />
+                        <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                          {formatTripDates(trip.startDate, trip.endDate)}
+                        </Text>
+                      </View>
+                      <View style={styles.metaRow}>
+                        <Ionicons name="time-outline" size={16} color={theme.accent} />
+                        <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                          {trip.duration || destinations.length} jour{(trip.duration || destinations.length) === 1 ? '' : 's'}
+                        </Text>
+                      </View>
                     </View>
+                  </Pressable>
+                  <View style={styles.tripActions}>
                     {isOwner ? (
                       <Button title="Votre voyage" disabled style={styles.joinButton} />
                     ) : isEnrolled ? (
@@ -286,8 +302,10 @@ const styles = StyleSheet.create({
   tripList: { gap: 14 },
   tripCard: { padding: 0, overflow: 'hidden' },
   tripCardContent: { flex: 1 },
+  tripPressable: { opacity: 0.75 },
   tripImage: { height: 160 },
   tripDetails: { padding: 16, gap: 8 },
+  tripActions: { paddingHorizontal: 16, paddingBottom: 16 },
   tripTitle: { fontSize: 18, fontWeight: '700' },
   tripDestinations: { fontSize: 14, lineHeight: 20 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
