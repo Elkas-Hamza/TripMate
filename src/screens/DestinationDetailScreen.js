@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,7 +17,10 @@ import IconButton from '../components/IconButton';
 import FavoriteButton from '../components/FavoriteButton';
 import DayRouteMap from '../components/trips/DayRouteMap';
 import ThemeToggleButton from '../components/ThemeToggleButton';
+import AddToTripSheet from '../components/trips/AddToTripSheet';
+import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useHomeTrips } from '../hooks/useHomeTrips';
 import { getFirebaseDb } from '../services/firebase';
 import { fetchTripWeather } from '../services/weather';
 import { useTheme } from '../theme/ThemeContext';
@@ -375,6 +379,9 @@ export default function DestinationDetailScreen({ navigation, route }) {
   const insets = useSafeAreaInsets();
   const { width: windowWidth } = useWindowDimensions();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { user } = useAuth();
+  const { trips: userTrips } = useHomeTrips();
+  const [pickerOpen, setPickerOpen] = useState(false);
   const slideWidth = Math.max(windowWidth - 40, 240);
   const itineraryScrollRef = useRef(null);
   const [daySlider, setDaySlider] = useState({ key: null, index: 0 });
@@ -1271,13 +1278,32 @@ export default function DestinationDetailScreen({ navigation, route }) {
             </>
           ) : null}
 
-          <Pressable style={[styles.primaryButton, { backgroundColor: theme.accent }]}>
+          <Pressable
+            onPress={() => {
+              if (!tripId && destination) setPickerOpen(true);
+            }}
+            style={[styles.primaryButton, { backgroundColor: theme.accent }]}
+          >
             <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>
               Ajouter au voyage
             </Text>
           </Pressable>
         </View>
       </ScrollView>
+
+      {destination && !tripId ? (
+        <AddToTripSheet
+          visible={pickerOpen}
+          destination={destination}
+          trips={userTrips}
+          userId={user?.id}
+          onClose={() => setPickerOpen(false)}
+          onCreateTrip={() => navigation.navigate('CreateTrip')}
+          onResult={(result) =>
+            Alert.alert(result.type === 'error' ? 'Ajout impossible' : 'Voyage', result.text)
+          }
+        />
+      ) : null}
     </View>
   );
 }
