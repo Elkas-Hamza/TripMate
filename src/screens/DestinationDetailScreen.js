@@ -1280,7 +1280,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
 
           <Pressable
             onPress={() => {
-              if (!tripId && destination) setPickerOpen(true);
+              if (destination) setPickerOpen(true);
             }}
             style={[styles.primaryButton, { backgroundColor: theme.accent }]}
           >
@@ -1291,7 +1291,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
         </View>
       </ScrollView>
 
-      {destination && !tripId ? (
+      {destination ? (
         <AddToTripSheet
           visible={pickerOpen}
           destination={destination}
