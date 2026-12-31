@@ -30,6 +30,12 @@ import {
 
 const TripPlanningContext = createContext();
 
+function toNullableCoordinate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
 export function TripPlanningProvider({ children }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
@@ -286,14 +292,8 @@ function TripPlanningProviderInner({ userId, children }) {
           time: activityData.time || '09:00 AM',
           title: activityData.title || '',
           location: activityData.location || '',
-          latitude:
-            Number.isFinite(Number(activityData.latitude))
-              ? Number(activityData.latitude)
-              : null,
-          longitude:
-            Number.isFinite(Number(activityData.longitude))
-              ? Number(activityData.longitude)
-              : null,
+          latitude: toNullableCoordinate(activityData.latitude),
+          longitude: toNullableCoordinate(activityData.longitude),
           cost:
             Number.isFinite(Number(activityData.cost)) && Number(activityData.cost) > 0
               ? Number(activityData.cost)
@@ -332,16 +332,12 @@ function TripPlanningProviderInner({ userId, children }) {
             ...updatedFields,
             latitude:
               updatedFields.latitude !== undefined
-                ? Number.isFinite(Number(updatedFields.latitude))
-                  ? Number(updatedFields.latitude)
-                  : null
-                : item.latitude ?? null,
+                ? toNullableCoordinate(updatedFields.latitude)
+                : toNullableCoordinate(item.latitude),
             longitude:
               updatedFields.longitude !== undefined
-                ? Number.isFinite(Number(updatedFields.longitude))
-                  ? Number(updatedFields.longitude)
-                  : null
-                : item.longitude ?? null,
+                ? toNullableCoordinate(updatedFields.longitude)
+                : toNullableCoordinate(item.longitude),
             cost:
               updatedFields.cost !== undefined
                 ? Number.isFinite(Number(updatedFields.cost)) && Number(updatedFields.cost) > 0

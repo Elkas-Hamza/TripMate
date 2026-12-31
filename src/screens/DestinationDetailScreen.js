@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import DestinationImage from '../components/DestinationImage';
 import IconButton from '../components/IconButton';
 import FavoriteButton from '../components/FavoriteButton';
+import DayRouteMap from '../components/trips/DayRouteMap';
 import ThemeToggleButton from '../components/ThemeToggleButton';
 import { useFavorites } from '../context/FavoritesContext';
 import { getFirebaseDb } from '../services/firebase';
@@ -33,6 +34,7 @@ import {
 } from '../utils/tripPlanning';
 
 const WEEKDAYS = ['Dimanche', 'Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi'];
+const EMPTY_ROUTE = [];
 
 function weatherIcon(code) {
   if (code == null) return 'cloudy-outline';
@@ -56,6 +58,20 @@ function normalizeLabel(value) {
 
 function getStopLabel(stop, index) {
   return stop?.name || stop?.city || stop?.place || `Étape ${index + 1}`;
+}
+
+function toCoordinate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function getActivityCoordinates(activity) {
+  const latitude = toCoordinate(activity?.latitude);
+  const longitude = toCoordinate(activity?.longitude);
+  if (latitude === null || longitude === null) return null;
+  if (latitude === 0 && longitude === 0) return null;
+  return { latitude, longitude };
 }
 
 function formatDayRange(dayNumbers) {
@@ -142,6 +158,7 @@ function buildTripItinerary(trip) {
       .map((activity, index) => {
         const typeInfo = getActivityTypeInfo(activity?.type);
         const cost = Number(activity?.cost);
+        const coordinates = getActivityCoordinates(activity);
         return {
           id: activity?.id || `${day}-${index}`,
           time: activity?.time || '',
@@ -151,14 +168,39 @@ function buildTripItinerary(trip) {
           typeLabel: typeInfo?.label || 'Activité',
           typeColor: typeInfo?.color || '#3B82F6',
           cost: Number.isFinite(cost) && cost > 0 ? cost : null,
+          latitude: coordinates?.latitude ?? null,
+          longitude: coordinates?.longitude ?? null,
         };
       });
+
+    const route = [];
+    const seenCoords = new Set();
+    const addRoutePoint = (point) => {
+      if (!Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) return;
+      const key = `${point.latitude.toFixed(5)}|${point.longitude.toFixed(5)}`;
+      if (seenCoords.has(key)) return;
+      seenCoords.add(key);
+      route.push({ ...point, order: route.length + 1 });
+    };
+
+    dayActivities.forEach((activity) => {
+      addRoutePoint({
+        kind: 'activity',
+        id: `day-${day}-activity-${activity.id}`,
+        title: activity.title,
+        subtitle: [activity.time, activity.location].filter(Boolean).join(' · '),
+        latitude: activity.latitude,
+        longitude: activity.longitude,
+        color: activity.typeColor,
+      });
+    });
 
     return {
       day,
       dateLabel,
       zone,
       activities: dayActivities,
+      route,
     };
   });
 }
@@ -433,6 +475,11 @@ export default function DestinationDetailScreen({ navigation, route }) {
     daySlider.key === destination?.id && itineraryDays.length > 0
       ? Math.max(0, Math.min(daySlider.index, itineraryDays.length - 1))
       : 0;
+  const activeDay = itineraryDays[activeDayIndex] || null;
+  const activeRoute = activeDay?.route || EMPTY_ROUTE;
+  const routeKey = activeRoute
+    .map((point) => `${point.latitude.toFixed(5)},${point.longitude.toFixed(5)}`)
+    .join('|');
 
   if (!destination) {
     return (
@@ -898,7 +945,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
                     onMomentumScrollEnd={handleDayScroll}
                     style={styles.itinerarySlider}
                   >
-                    {itineraryDays.map((item) => (
+                    {itineraryDays.map((item, dayIndex) => (
                       <View key={item.day} style={[styles.dayPage, { width: slideWidth }]}>
                         <View
                           style={[
@@ -946,6 +993,121 @@ export default function DestinationDetailScreen({ navigation, route }) {
                               </Text>
                             </View>
                           ) : null}
+
+                          {dayIndex === activeDayIndex ? (
+                            <>
+                              {item.route.length > 0 ? (
+                                <View
+                                  style={[
+                                    styles.routeMapBox,
+                                    { backgroundColor: theme.surfaceAlt },
+                                  ]}
+                                >
+                                  <DayRouteMap
+                                    mapKey={`route-map-${destination.id}-${item.day}-${routeKey}`}
+                                    points={item.route}
+                                    theme={theme}
+                                  />
+                                </View>
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.routeMapBox,
+                                    styles.routeMapEmptyBox,
+                                    { backgroundColor: theme.surfaceAlt },
+                                  ]}
+                                >
+                                  <Ionicons
+                                    name="location-outline"
+                                    size={26}
+                                    color={theme.textSecondary}
+                                  />
+                                  <Text
+                                    style={[
+                                      styles.routeMapEmptyText,
+                                      { color: theme.textSecondary },
+                                    ]}
+                                  >
+                                    Aucun lieu localisé pour cette journée.
+                                  </Text>
+                                  <Text
+                                    style={[
+                                      styles.routeMapEmptyHint,
+                                      { color: theme.textSecondary },
+                                    ]}
+                                  >
+                                    Choisissez le lieu de vos activités sur la
+                                    carte pour afficher le trajet.
+                                  </Text>
+                                </View>
+                              )}
+
+                              {item.route.length > 0 ? (
+                                <ScrollView
+                                  horizontal
+                                  showsHorizontalScrollIndicator={false}
+                                  contentContainerStyle={styles.routeLegendRow}
+                                >
+                                  {item.route.map((point, index) => (
+                                    <View
+                                      key={`route-legend-${point.id}`}
+                                      style={[
+                                        styles.routeLegendItem,
+                                        { backgroundColor: theme.surfaceAlt },
+                                      ]}
+                                    >
+                                      <View
+                                        style={[
+                                          styles.routeLegendNumber,
+                                          {
+                                            backgroundColor:
+                                              point.kind === 'destination'
+                                                ? theme.accent
+                                                : point.color,
+                                          },
+                                        ]}
+                                      >
+                                        <Text style={styles.routeLegendNumberText}>
+                                          {index + 1}
+                                        </Text>
+                                      </View>
+                                      <Text
+                                        style={[
+                                          styles.routeLegendText,
+                                          { color: theme.text },
+                                        ]}
+                                        numberOfLines={1}
+                                      >
+                                        {point.title}
+                                      </Text>
+                                    </View>
+                                  ))}
+                                </ScrollView>
+                              ) : null}
+                            </>
+                          ) : (
+                            <View
+                              style={[
+                                styles.routeMapBox,
+                                styles.routeMapEmptyBox,
+                                { backgroundColor: theme.surfaceAlt },
+                              ]}
+                            >
+                              <Ionicons
+                                name="map-outline"
+                                size={24}
+                                color={theme.textSecondary}
+                              />
+                              <Text
+                                style={[
+                                  styles.routeMapEmptyText,
+                                  { color: theme.textSecondary },
+                                ]}
+                              >
+                                Carte du jour {item.day}
+                              </Text>
+                            </View>
+                          )}
 
                           {item.activities.length > 0 ? (
                             item.activities.map((activity) => (
@@ -1450,8 +1612,69 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: '600',
   },
+  routeMapBox: {
+    height: 210,
+    borderRadius: 12,
+    position: 'relative',
+  },
+  routeMapEmptyBox: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    gap: 6,
+  },
+  routeMap: {
+    ...StyleSheet.absoluteFillObject,
+  },
+  routeMapEmpty: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    gap: 6,
+  },
+  routeMapEmptyText: {
+    fontSize: 13,
+    fontWeight: '600',
+    textAlign: 'center',
+  },
+  routeMapEmptyHint: {
+    fontSize: 11,
+    lineHeight: 16,
+    textAlign: 'center',
+  },
+  routeLegendRow: {
+    gap: 8,
+    paddingTop: 2,
+  },
+  routeLegendItem: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    maxWidth: 200,
+  },
+  routeLegendNumber: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  routeLegendNumberText: {
+    color: '#FFFFFF',
+    fontSize: 10,
+    fontWeight: '700',
+  },
+  routeLegendText: {
+    fontSize: 11,
+    fontWeight: '600',
+    flexShrink: 1,
+  },
   itinerarySlider: {
-    marginTop: 0,
+    marginTop: 8,
   },
   dayPage: {
     paddingRight: 0,

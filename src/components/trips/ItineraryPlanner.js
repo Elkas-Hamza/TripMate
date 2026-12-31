@@ -26,6 +26,21 @@ import {
   parseTimeToMinutes,
 } from '../../utils/tripPlanning';
 
+function parseCoordinate(value) {
+  if (value === null || value === undefined || value === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function parseActivityCoordinates(item) {
+  const latitude = parseCoordinate(item?.latitude);
+  const longitude = parseCoordinate(item?.longitude);
+  if (latitude === null || longitude === null) return { latitude: null, longitude: null };
+  if (latitude === 0 && longitude === 0) return { latitude: null, longitude: null };
+  return { latitude, longitude };
+}
+
+
 export default function ItineraryPlanner({
   days = [1],
   startDate,
@@ -161,8 +176,9 @@ export default function ItineraryPlanner({
     }
     setTitle(item.title || '');
     setLocation(item.location || '');
-    setLatitude(Number.isFinite(Number(item.latitude)) ? Number(item.latitude) : null);
-    setLongitude(Number.isFinite(Number(item.longitude)) ? Number(item.longitude) : null);
+    const itemCoordinates = parseActivityCoordinates(item);
+    setLatitude(itemCoordinates.latitude);
+    setLongitude(itemCoordinates.longitude);
     setCost(item.cost ? String(item.cost) : '');
     setNotes(item.notes || '');
     setType(item.type || 'visit');
@@ -962,12 +978,8 @@ export default function ItineraryPlanner({
             return;
           }
           setLocation(picked.shortLabel || picked.displayName || picked.place || '');
-          setLatitude(
-            Number.isFinite(Number(picked.latitude)) ? Number(picked.latitude) : null
-          );
-          setLongitude(
-            Number.isFinite(Number(picked.longitude)) ? Number(picked.longitude) : null
-          );
+          setLatitude(parseCoordinate(picked.latitude));
+          setLongitude(parseCoordinate(picked.longitude));
           setTimeout(() => setModalVisible(true), 250);
         }}
       />
