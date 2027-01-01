@@ -12,7 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase';
-import { isTripPastDue } from '../../utils/trips';
+import { isTripPastDue, tripsOverlapInTime } from '../../utils/trips';
 
 function tripsCollection() {
   return collection(getFirebaseDb(), 'trips');
@@ -142,6 +142,22 @@ export async function enrollInTrip(uid, tripId) {
   const tripRef = doc(tripsCollection(), tripId);
   const enrollmentRef = doc(db, 'users', uid, 'enrolledTrips', tripId);
 
+  const enrollmentsSnapshot = await getDocs(
+    collection(db, 'users', uid, 'enrolledTrips')
+  );
+  const otherTripIds = enrollmentsSnapshot.docs
+    .map((enrollment) => enrollment.id)
+    .filter((enrolledTripId) => enrolledTripId !== tripId);
+  const otherTrips = (
+    await Promise.all(
+      otherTripIds.map((enrolledTripId) =>
+        getDoc(doc(tripsCollection(), enrolledTripId)).catch(() => null)
+      )
+    )
+  )
+    .filter((snapshot) => snapshot?.exists())
+    .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }));
+
   return runTransaction(db, async (transaction) => {
     const tripSnapshot = await transaction.get(tripRef);
     if (!tripSnapshot.exists() || tripSnapshot.data().isPublic !== true) {
@@ -156,6 +172,20 @@ export async function enrollInTrip(uid, tripId) {
 
     const enrollmentSnapshot = await transaction.get(enrollmentRef);
     if (enrollmentSnapshot.exists()) return false;
+
+    const conflictingTrip = otherTrips.find((enrolledTrip) =>
+      tripsOverlapInTime(tripSnapshot.data(), enrolledTrip)
+    );
+    if (conflictingTrip) {
+      const error = new Error(
+        `Vous êtes déjà inscrit à « ${
+          conflictingTrip.title || 'un voyage'
+        } » sur ces mêmes dates.`
+      );
+      error.code = 'TRIP_DATE_OVERLAP';
+      error.conflictingTrip = conflictingTrip;
+      throw error;
+    }
 
     transaction.set(enrollmentRef, {
       tripId,

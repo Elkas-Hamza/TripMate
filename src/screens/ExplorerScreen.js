@@ -171,6 +171,24 @@ export default function ExplorerScreen({ navigation }) {
     } catch (error) {
       console.warn('Inscription au voyage impossible', error);
       setJoinError({ tripId: trip.id, message: error.message || 'Réessayez plus tard.' });
+      const conflictingTrip = error?.conflictingTrip;
+      if (error?.code === 'TRIP_DATE_OVERLAP' && conflictingTrip?.id) {
+        Alert.alert(
+          'Inscription impossible',
+          error.message,
+          [
+            { text: 'Fermer', style: 'cancel' },
+            {
+              text: 'Voir le voyage',
+              onPress: () =>
+                navigation.navigate('DestinationDetail', {
+                  tripId: conflictingTrip.id,
+                  trip: conflictingTrip,
+                }),
+            },
+          ]
+        );
+      }
     } finally {
       setJoiningId(null);
     }

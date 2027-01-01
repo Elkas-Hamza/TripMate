@@ -48,6 +48,15 @@ export function isTripPastDue(trip, today = new Date()) {
   return startOfDay(today) > end;
 }
 
+export function tripsOverlapInTime(firstTrip, secondTrip) {
+  const firstStart = parseTripDate(firstTrip?.startDate);
+  const firstEnd = parseTripDate(firstTrip?.endDate);
+  const secondStart = parseTripDate(secondTrip?.startDate);
+  const secondEnd = parseTripDate(secondTrip?.endDate);
+  if (!firstStart || !firstEnd || !secondStart || !secondEnd) return false;
+  return firstStart <= secondEnd && secondStart <= firstEnd;
+}
+
 // Un voyage en cours passe avant les voyages à venir, puis on prend le plus proche.
 export function pickHomeTrip(trips, today = new Date()) {
   const candidates = trips

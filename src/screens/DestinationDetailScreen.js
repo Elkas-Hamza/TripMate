@@ -572,9 +572,22 @@ export default function DestinationDetailScreen({ navigation, route }) {
       Alert.alert('Voyage', 'Vous êtes inscrit à ce voyage.');
     } catch (error) {
       console.warn('Inscription au voyage impossible', error);
+      const conflictingTrip = error?.conflictingTrip;
+      const buttons = [{ text: 'Fermer', style: 'cancel' }];
+      if (error?.code === 'TRIP_DATE_OVERLAP' && conflictingTrip?.id) {
+        buttons.push({
+          text: 'Voir le voyage',
+          onPress: () =>
+            navigation.push('DestinationDetail', {
+              tripId: conflictingTrip.id,
+              trip: conflictingTrip,
+            }),
+        });
+      }
       Alert.alert(
         'Inscription impossible',
-        error?.message || 'Réessayez plus tard.'
+        error?.message || 'Réessayez plus tard.',
+        buttons
       );
     } finally {
       setJoiningTrip(false);
