@@ -26,8 +26,6 @@ import {
   BUDGET_CATEGORIES,
   formatTripDateRange,
   getBudgetCategoryInfo,
-  getTripBudgetNumber,
-  getTripTotalSpent,
 } from '../utils/tripPlanning';
 
 export default function BudgetScreen({ navigation, route }) {
@@ -41,7 +39,6 @@ export default function BudgetScreen({ navigation, route }) {
     tripsError,
     reloadTrips,
     selectedTrip,
-    selectedTripId,
     setSelectedTripId,
     setBudgetLimit,
     addExpense,
@@ -367,9 +364,11 @@ export default function BudgetScreen({ navigation, route }) {
           <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
         ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={[styles.header, { color: colors.text }]}>{trip ? trip.title : 'Budget'}</Text>
-          <Text style={[styles.subHeader, { color: colors.textMuted }]}>
-            Sélectionnez un voyage pour gérer ses dépenses
+          <Text style={[styles.header, { color: colors.text }]}>
+            {trip.title || 'Budget'}
+          </Text>
+          <Text style={[styles.subHeader, { color: colors.textMuted }]} numberOfLines={1}>
+            {formatTripDateRange(trip.startDate, trip.endDate)}
           </Text>
         </View>
 
@@ -385,68 +384,6 @@ export default function BudgetScreen({ navigation, route }) {
             Itinéraire
           </Text>
         </Pressable>
-      </View>
-
-      {/* Sélecteur de voyage */}
-      <View style={styles.tripSelectorSection}>
-        <Text style={[styles.selectorLabel, { color: colors.textMuted }]}>
-          VOYAGE SÉLECTIONNÉ ({trips.length})
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tripChipsRow}
-        >
-          {trips.map((trip) => {
-            const active = trip.id === selectedTripId;
-            const tripSpent = getTripTotalSpent(trip);
-            const tripBudget = getTripBudgetNumber(trip);
-            return (
-              <TouchableOpacity
-                key={trip.id}
-                onPress={() => {
-                  setSelectedTripId(trip.id);
-                  setActiveFilter('Toutes');
-                }}
-                activeOpacity={0.8}
-                style={[
-                  styles.tripChip,
-                  {
-                    backgroundColor: active ? colors.accent : colors.card,
-                    borderColor: active ? colors.accent : colors.border,
-                  },
-                ]}
-              >
-                <View style={styles.tripChipTop}>
-                  <Ionicons
-                    name="airplane-outline"
-                    size={14}
-                    color={active ? '#FFFFFF' : colors.accent}
-                  />
-                  <Text
-                    style={[
-                      styles.tripChipTitle,
-                      { color: active ? '#FFFFFF' : colors.text },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {trip.title || 'Voyage sans titre'}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.tripChipSub,
-                    { color: active ? 'rgba(255,255,255,0.85)' : colors.textMuted },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tripSpent.toFixed(0)}
-                  {tripBudget > 0 ? ` / ${tripBudget.toFixed(0)}` : ''} DH
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
       </View>
 
       <FlatList
@@ -785,42 +722,6 @@ const styles = StyleSheet.create({
   itineraryLinkText: {
     fontSize: 13,
     fontWeight: '700',
-  },
-  tripSelectorSection: {
-    marginBottom: 12,
-  },
-  selectorLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    marginBottom: 8,
-  },
-  tripChipsRow: {
-    gap: 8,
-    paddingBottom: 2,
-  },
-  tripChip: {
-    minWidth: 140,
-    maxWidth: 200,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-    gap: 3,
-  },
-  tripChipTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  tripChipTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  tripChipSub: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   noTripCard: {
     marginTop: 28,

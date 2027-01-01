@@ -12,6 +12,7 @@ import {
 
 export default function TripCard({
   trip,
+  onPress,
   onOpenItinerary,
   onOpenBudget,
   onEdit,
@@ -19,6 +20,7 @@ export default function TripCard({
   deleting = false,
 }) {
   const { theme } = useTheme();
+  const handleOpenDetail = onPress || onOpenItinerary;
   const destinations = Array.isArray(trip.destinations) ? trip.destinations : [];
   const activities = Array.isArray(trip.activities) ? trip.activities : [];
   const firstDestination = destinations[0];
@@ -34,7 +36,11 @@ export default function TripCard({
 
   return (
     <Card style={styles.card} contentStyle={styles.cardContent}>
-      <Pressable onPress={onOpenItinerary} accessibilityRole="button">
+      <Pressable
+        onPress={handleOpenDetail}
+        accessibilityRole="button"
+        accessibilityLabel={`Voir les détails de ${trip.title || 'ce voyage'}`}
+      >
         <View style={[styles.imageWrap, { backgroundColor: theme.placeholder }]}>
           <DestinationImage source={firstDestination?.image} />
           <View style={[styles.destinationCount, { backgroundColor: theme.overlay }]}>
@@ -47,56 +53,63 @@ export default function TripCard({
       </Pressable>
 
       <View style={styles.content}>
-        <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
-          {trip.title || 'Voyage sans titre'}
-        </Text>
-        <Text style={[styles.destinations, { color: theme.textSecondary }]} numberOfLines={2}>
-          {destinationNames || 'Aucune destination'}
-        </Text>
-
-        <View style={styles.metaRow}>
-          <Ionicons name="calendar-outline" size={16} color={theme.accent} />
-          <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-            {formatTripDateRange(trip.startDate, trip.endDate)}
+        <Pressable
+          onPress={handleOpenDetail}
+          accessibilityRole="button"
+          accessibilityLabel={`Voir les détails de ${trip.title || 'ce voyage'}`}
+          style={styles.detailsPressable}
+        >
+          <Text style={[styles.title, { color: theme.text }]} numberOfLines={1}>
+            {trip.title || 'Voyage sans titre'}
           </Text>
-        </View>
-
-        <View style={styles.metaRow}>
-          <Ionicons name="map-outline" size={16} color={theme.accent} />
-          <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-            Itinéraire : {activities.length} activité{activities.length > 1 ? 's' : ''}
+          <Text style={[styles.destinations, { color: theme.textSecondary }]} numberOfLines={2}>
+            {destinationNames || 'Aucune destination'}
           </Text>
-        </View>
 
-        <View style={styles.budgetSection}>
           <View style={styles.metaRow}>
-            <Ionicons
-              name="wallet-outline"
-              size={16}
-              color={isOverBudget ? theme.danger : theme.accent}
-            />
+            <Ionicons name="calendar-outline" size={16} color={theme.accent} />
             <Text style={[styles.metaText, { color: theme.textSecondary }]}>
-              {budgetTotal > 0
-                ? `Budget : ${totalSpent.toFixed(0)} / ${budgetTotal.toFixed(0)} DH`
-                : totalSpent > 0
-                  ? `Dépensé : ${totalSpent.toFixed(0)} DH`
-                  : 'Budget non défini'}
+              {formatTripDateRange(trip.startDate, trip.endDate)}
             </Text>
           </View>
-          {budgetTotal > 0 ? (
-            <View style={[styles.progressTrack, { backgroundColor: theme.surfaceAlt }]}>
-              <View
-                style={[
-                  styles.progressFill,
-                  {
-                    width: `${budgetProgress * 100}%`,
-                    backgroundColor: isOverBudget ? theme.danger : theme.accent,
-                  },
-                ]}
+
+          <View style={styles.metaRow}>
+            <Ionicons name="map-outline" size={16} color={theme.accent} />
+            <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+              Itinéraire : {activities.length} activité{activities.length > 1 ? 's' : ''}
+            </Text>
+          </View>
+
+          <View style={styles.budgetSection}>
+            <View style={styles.metaRow}>
+              <Ionicons
+                name="wallet-outline"
+                size={16}
+                color={isOverBudget ? theme.danger : theme.accent}
               />
+              <Text style={[styles.metaText, { color: theme.textSecondary }]}>
+                {budgetTotal > 0
+                  ? `Budget : ${totalSpent.toFixed(0)} / ${budgetTotal.toFixed(0)} DH`
+                  : totalSpent > 0
+                    ? `Dépensé : ${totalSpent.toFixed(0)} DH`
+                    : 'Budget non défini'}
+              </Text>
             </View>
-          ) : null}
-        </View>
+            {budgetTotal > 0 ? (
+              <View style={[styles.progressTrack, { backgroundColor: theme.surfaceAlt }]}>
+                <View
+                  style={[
+                    styles.progressFill,
+                    {
+                      width: `${budgetProgress * 100}%`,
+                      backgroundColor: isOverBudget ? theme.danger : theme.accent,
+                    },
+                  ]}
+                />
+              </View>
+            ) : null}
+          </View>
+        </Pressable>
 
         {/* Actions principales : Itinéraire & Carte + Budget */}
         <View style={styles.primaryActions}>
@@ -193,6 +206,9 @@ const styles = StyleSheet.create({
   },
   content: {
     padding: 16,
+    gap: 8,
+  },
+  detailsPressable: {
     gap: 8,
   },
   title: {

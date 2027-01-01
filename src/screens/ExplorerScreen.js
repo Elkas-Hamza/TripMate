@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,7 @@ import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../theme/ThemeContext';
 import {
   enrollInTrip,
+  leaveTrip,
   subscribePublicTrips,
   subscribeUserEnrollments,
 } from '../services/firestore/trips';
@@ -87,6 +89,7 @@ export default function ExplorerScreen({ navigation }) {
   const [loadError, setLoadError] = useState(null);
   const [joinError, setJoinError] = useState(null);
   const [joiningId, setJoiningId] = useState(null);
+  const [leavingId, setLeavingId] = useState(null);
   const [retryKey, setRetryKey] = useState(0);
 
   useEffect(() => {
@@ -156,7 +159,7 @@ export default function ExplorerScreen({ navigation }) {
   };
 
   const joinTrip = async (trip) => {
-    if (!user?.id || joiningId) return;
+    if (!user?.id || joiningId || leavingId) return;
     setJoiningId(trip.id);
     setJoinError(null);
 
@@ -171,6 +174,38 @@ export default function ExplorerScreen({ navigation }) {
     } finally {
       setJoiningId(null);
     }
+  };
+
+  const handleLeaveTrip = async (trip) => {
+    if (!user?.id || joiningId || leavingId) return;
+    setLeavingId(trip.id);
+    setJoinError(null);
+
+    try {
+      await leaveTrip(user.id, trip.id);
+      setEnrolledTripIds((current) => current.filter((id) => id !== trip.id));
+    } catch (error) {
+      console.warn('Annulation de l’inscription impossible', error);
+      setJoinError({ tripId: trip.id, message: 'Annulation impossible. Réessayez.' });
+    } finally {
+      setLeavingId(null);
+    }
+  };
+
+  const confirmLeaveTrip = (trip) => {
+    if (joiningId || leavingId) return;
+    Alert.alert(
+      'Annuler l’inscription',
+      'Voulez-vous vraiment quitter ce voyage ?',
+      [
+        { text: 'Non', style: 'cancel' },
+        {
+          text: 'Annuler l’inscription',
+          style: 'destructive',
+          onPress: () => handleLeaveTrip(trip),
+        },
+      ]
+    );
   };
 
   const openTrip = (trip) => {
@@ -425,6 +460,7 @@ export default function ExplorerScreen({ navigation }) {
                 const isOwner = trip.ownerId === user?.id;
                 const isEnrolled = enrolledTripIds.includes(trip.id);
                 const isJoining = joiningId === trip.id;
+                const isLeaving = leavingId === trip.id;
                 const title = trip.title || 'Voyage sans titre';
                 const duration = getTripDuration(trip);
 
@@ -491,30 +527,51 @@ export default function ExplorerScreen({ navigation }) {
                             </Text>
                           </View>
                         ) : isEnrolled ? (
-                          <View
-                            style={[
-                              styles.statusBadge,
-                              { backgroundColor: theme.accentSoft },
-                            ]}
-                          >
-                            <Ionicons
-                              name="checkmark-circle"
-                              size={14}
-                              color={theme.accentSoftText}
-                            />
-                            <Text
+                          <>
+                            <View
                               style={[
-                                styles.statusBadgeText,
-                                { color: theme.accentSoftText },
+                                styles.statusBadge,
+                                { backgroundColor: theme.accentSoft },
                               ]}
                             >
-                              Inscrit
-                            </Text>
-                          </View>
+                              <Ionicons
+                                name="checkmark-circle"
+                                size={14}
+                                color={theme.accentSoftText}
+                              />
+                              <Text
+                                style={[
+                                  styles.statusBadgeText,
+                                  { color: theme.accentSoftText },
+                                ]}
+                              >
+                                Inscrit
+                              </Text>
+                            </View>
+                            <Pressable
+                              onPress={() => confirmLeaveTrip(trip)}
+                              disabled={Boolean(joiningId || leavingId)}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Annuler l’inscription à ${title}`}
+                              style={[
+                                styles.leaveButton,
+                                { borderColor: theme.danger },
+                                Boolean(joiningId || leavingId) && styles.disabled,
+                              ]}
+                            >
+                              {isLeaving ? (
+                                <ActivityIndicator size="small" color={theme.danger} />
+                              ) : (
+                                <Text style={[styles.leaveButtonText, { color: theme.danger }]}>
+                                  Annuler
+                                </Text>
+                              )}
+                            </Pressable>
+                          </>
                         ) : (
                           <Pressable
                             onPress={() => joinTrip(trip)}
-                            disabled={Boolean(joiningId)}
+                            disabled={Boolean(joiningId || leavingId)}
                             accessibilityRole="button"
                             accessibilityLabel={`Rejoindre ${title}`}
                             style={[
@@ -770,6 +827,18 @@ const styles = StyleSheet.create({
   },
   joinButtonText: {
     fontSize: 12,
+    fontWeight: '700',
+  },
+  leaveButton: {
+    minHeight: 26,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  leaveButtonText: {
+    fontSize: 11,
     fontWeight: '700',
   },
   joinError: {

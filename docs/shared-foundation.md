@@ -10,7 +10,7 @@ Partie **noor** : `Account, Auth & Shared Foundation`.
 | Authentification | Firebase Authentication (email / mot de passe) |
 | Session | Persistée par Firebase Auth : `AsyncStorage` sur mobile, `localStorage` sur le web |
 | Navigation | React Navigation (déjà en place). Écrans publics : `Connexion`, `Inscription`. Écrans protégés : `Main` (tabs), `Favoris`, `DestinationDetail` |
-| Thème | `ThemeContext` garde un cache local `AsyncStorage` (`tripmate.theme.mode`) et synchronise `themeMode` dans `users/{uid}` |
+| Thème | `ThemeContext` lit et écrit uniquement `themeMode` dans `users/{uid}` (aucun cache local) |
 | Web | `metro.config.js` : stub `react-native-maps` |
 | Langage | JS + JSDoc, pas de TypeScript (cohérence avec le reste du repo) |
 

@@ -252,6 +252,29 @@ export default function DestinationList({
     setManualEntryVisible(false);
   };
 
+  const lastDestinationWithCoords = (() => {
+    const list = Array.isArray(selectedDestinations) ? selectedDestinations : [];
+    for (let index = list.length - 1; index >= 0; index -= 1) {
+      const item = list[index];
+      const lat = Number(item?.latitude);
+      const lng = Number(item?.longitude);
+      if (
+        item?.latitude !== null &&
+        item?.latitude !== undefined &&
+        item?.latitude !== '' &&
+        item?.longitude !== null &&
+        item?.longitude !== undefined &&
+        item?.longitude !== '' &&
+        Number.isFinite(lat) &&
+        Number.isFinite(lng) &&
+        !(lat === 0 && lng === 0)
+      ) {
+        return { latitude: lat, longitude: lng };
+      }
+    }
+    return null;
+  })();
+
   return (
     <View>
       <InputField
@@ -376,6 +399,7 @@ export default function DestinationList({
 
       <LocationPickerModal
         visible={mapPickerVisible}
+        initialCenter={lastDestinationWithCoords}
         onClose={() => setMapPickerVisible(false)}
         onSelectLocation={handleSelectFromMap}
       />

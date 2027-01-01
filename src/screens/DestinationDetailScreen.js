@@ -22,6 +22,12 @@ import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useHomeTrips } from '../hooks/useHomeTrips';
 import { getFirebaseDb } from '../services/firebase';
+import {
+  enrollInTrip,
+  leaveTrip,
+  subscribeUserEnrollments,
+} from '../services/firestore/trips';
+import { isTripPastDue } from '../utils/trips';
 import { fetchTripWeather } from '../services/weather';
 import { useTheme } from '../theme/ThemeContext';
 import {
@@ -287,6 +293,13 @@ function mapTripToDestination(trip) {
     }))
     .sort((first, second) => second.amount - first.amount);
 
+  const coordStop =
+    stops.find((stop) => {
+      const lat = toCoordinate(stop?.latitude);
+      const lng = toCoordinate(stop?.longitude);
+      return lat !== null && lng !== null && !(lat === 0 && lng === 0);
+    }) || null;
+
   return {
     id: trip.id,
     isTrip: true,
@@ -302,9 +315,9 @@ function mapTripToDestination(trip) {
     description:
       trip.description ||
       `Programme indicatif sur ${totalDays} jour${totalDays === 1 ? '' : 's'} avec ${stops.length} étape${stops.length === 1 ? '' : 's'}${activities.length > 0 ? ` et ${activities.length} activité${activities.length === 1 ? '' : 's'}` : ''}.`,
-    image: firstStop.image || null,
-    latitude: Number.isFinite(firstStop.latitude) ? firstStop.latitude : null,
-    longitude: Number.isFinite(firstStop.longitude) ? firstStop.longitude : null,
+    image: firstStop.image || stops.find((stop) => stop?.image)?.image || null,
+    latitude: coordStop ? toCoordinate(coordStop.latitude) : null,
+    longitude: coordStop ? toCoordinate(coordStop.longitude) : null,
     recommendedDays: totalDays,
     durationBadge: `${totalDays} jour${totalDays === 1 ? '' : 's'} de voyage`,
     activitiesCount: activities.length,
@@ -382,6 +395,8 @@ export default function DestinationDetailScreen({ navigation, route }) {
   const { user } = useAuth();
   const { trips: userTrips } = useHomeTrips();
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [enrolledTripIds, setEnrolledTripIds] = useState([]);
+  const [joiningTrip, setJoiningTrip] = useState(false);
   const slideWidth = Math.max(windowWidth - 40, 240);
   const itineraryScrollRef = useRef(null);
   const [daySlider, setDaySlider] = useState({ key: null, index: 0 });
@@ -440,6 +455,15 @@ export default function DestinationDetailScreen({ navigation, route }) {
       unsubscribe();
     };
   }, [tripId]);
+
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    return subscribeUserEnrollments(
+      user.id,
+      setEnrolledTripIds,
+      (error) => console.warn('Chargement des inscriptions impossible', error)
+    );
+  }, [user?.id]);
 
   const destination = useMemo(() => {
     if (tripId) return trip ? mapTripToDestination(trip) : null;
@@ -527,6 +551,64 @@ export default function DestinationDetailScreen({ navigation, route }) {
       current.key === destination.id && current.index === nextIndex
         ? current
         : { key: destination.id, index: nextIndex }
+    );
+  };
+
+  const isTripView = Boolean(tripId);
+  const isTripOwner = Boolean(isTripView && user?.id && trip?.ownerId === user.id);
+  const isEnrolled = Boolean(isTripView && tripId && enrolledTripIds.includes(tripId));
+  const isTripPast = Boolean(isTripView && isTripPastDue(trip));
+
+  const handleJoinTrip = async () => {
+    if (!tripId || !user?.id || joiningTrip || isEnrolled || isTripOwner) return;
+    setJoiningTrip(true);
+    try {
+      await enrollInTrip(user.id, tripId);
+      setEnrolledTripIds((current) =>
+        current.includes(tripId) ? current : [...current, tripId]
+      );
+      Alert.alert('Voyage', 'Vous êtes inscrit à ce voyage.');
+    } catch (error) {
+      console.warn('Inscription au voyage impossible', error);
+      Alert.alert(
+        'Inscription impossible',
+        error?.message || 'Réessayez plus tard.'
+      );
+    } finally {
+      setJoiningTrip(false);
+    }
+  };
+
+  const handleLeaveTrip = async () => {
+    if (!tripId || !user?.id || joiningTrip) return;
+    setJoiningTrip(true);
+    try {
+      await leaveTrip(user.id, tripId);
+      setEnrolledTripIds((current) => current.filter((id) => id !== tripId));
+    } catch (error) {
+      console.warn('Annulation de l’inscription impossible', error);
+      Alert.alert(
+        'Annulation impossible',
+        'Réessayez plus tard.'
+      );
+    } finally {
+      setJoiningTrip(false);
+    }
+  };
+
+  const confirmLeaveTrip = () => {
+    if (!isEnrolled || joiningTrip) return;
+    Alert.alert(
+      'Annuler l’inscription',
+      'Voulez-vous vraiment quitter ce voyage ?',
+      [
+        { text: 'Non', style: 'cancel' },
+        {
+          text: 'Annuler l’inscription',
+          style: 'destructive',
+          onPress: handleLeaveTrip,
+        },
+      ]
     );
   };
 
@@ -1278,39 +1360,118 @@ export default function DestinationDetailScreen({ navigation, route }) {
             </>
           ) : null}
 
-          <Pressable
-            onPress={() => {
-              if (destination) setPickerOpen(true);
-            }}
-            style={[styles.primaryButton, { backgroundColor: theme.accent }]}
-          >
-            <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>
-              Ajouter au voyage
-            </Text>
-          </Pressable>
-
-          <View style={styles.tripActionButtons}>
+          {isTripView ? (
+            <>
+              <Pressable
+                onPress={
+                  isTripPast
+                    ? undefined
+                    : isTripOwner
+                      ? undefined
+                      : isEnrolled
+                        ? confirmLeaveTrip
+                        : handleJoinTrip
+                }
+                disabled={
+                  isTripPast || isTripOwner || joiningTrip
+                }
+                accessibilityRole="button"
+                accessibilityLabel={
+                  isTripPast
+                    ? 'Voyage terminé'
+                    : isTripOwner
+                      ? 'Votre voyage'
+                      : isEnrolled
+                        ? 'Annuler l’inscription'
+                        : 'Rejoindre le voyage'
+                }
+                style={[
+                  styles.primaryButton,
+                  isTripPast || isTripOwner
+                    ? {
+                        backgroundColor: theme.surface,
+                        borderWidth: 1,
+                        borderColor: theme.border,
+                      }
+                    : isEnrolled
+                      ? {
+                          backgroundColor: theme.surface,
+                          borderWidth: 1,
+                          borderColor: theme.danger,
+                        }
+                      : { backgroundColor: theme.accent },
+                ]}
+              >
+                {joiningTrip ? (
+                  <ActivityIndicator
+                    size="small"
+                    color={
+                      isEnrolled || isTripOwner || isTripPast
+                        ? theme.textSecondary
+                        : theme.accentText
+                    }
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.primaryButtonText,
+                      isTripPast || isTripOwner
+                        ? { color: theme.textSecondary }
+                        : isEnrolled
+                          ? { color: theme.danger }
+                          : { color: theme.accentText },
+                    ]}
+                  >
+                    {isTripPast
+                      ? 'Voyage terminé'
+                      : isTripOwner
+                        ? 'Votre voyage'
+                        : isEnrolled
+                          ? 'Annuler l’inscription'
+                          : 'Rejoindre le voyage'}
+                  </Text>
+                )}
+              </Pressable>
+              {isEnrolled ? (
+                <Text style={[styles.enrollmentHint, { color: theme.textSecondary }]}>
+                  Vous êtes inscrit à ce voyage.
+                </Text>
+              ) : null}
+              <View style={styles.tripActionButtons}>
+                <Pressable
+                  onPress={() => navigation.navigate('TripItinerary', { tripId })}
+                  style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+                >
+                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+                    Voir l’itinéraire
+                  </Text>
+                </Pressable>
+                <Pressable
+                  onPress={() => navigation.navigate('Budget', { tripId })}
+                  style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+                >
+                  <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+                    Budget
+                  </Text>
+                </Pressable>
+              </View>
+            </>
+          ) : (
             <Pressable
-              onPress={() => navigation.navigate('TripItinerary', { tripId: tripId || destination.id })}
-              style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+              onPress={() => {
+                if (destination) setPickerOpen(true);
+              }}
+              style={[styles.primaryButton, { backgroundColor: theme.accent }]}
             >
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-                Voir l’itinéraire
+              <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>
+                Ajouter au voyage
               </Text>
             </Pressable>
-            <Pressable
-              onPress={() => navigation.navigate('Budget', { tripId: tripId || destination.id })}
-              style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
-            >
-              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
-                Budget
-              </Text>
-            </Pressable>
-          </View>
+          )}
         </View>
       </ScrollView>
 
-      {destination ? (
+      {destination && !isTripView ? (
         <AddToTripSheet
           visible={pickerOpen}
           destination={destination}
@@ -1859,11 +2020,26 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '700',
   },
+  enrollmentHint: {
+    marginTop: 8,
+    fontSize: 12,
+    textAlign: 'center',
+  },
   tripActionButtons: {
     flexDirection: 'row',
     gap: 10,
-    paddingHorizontal: 20,
-    paddingTop: 16,
-    paddingBottom: 12,
+    marginTop: 12,
+  },
+  secondaryButton: {
+    flex: 1,
+    height: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: {
+    fontSize: 14,
+    fontWeight: '600',
   },
 });
