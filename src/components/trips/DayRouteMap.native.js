@@ -106,11 +106,12 @@ export default function DayRouteMap({ points = [], mapKey, theme }) {
 
   return (
     <WebView
-      source={{ html }}
+      source={{ html, baseUrl: 'https://tripmate.app/' }}
       style={styles.webview}
       originWhitelist={['*']}
       javaScriptEnabled
       domStorageEnabled
+      mixedContentMode="compatibility"
       scrollEnabled={false}
       showsHorizontalScrollIndicator={false}
       showsVerticalScrollIndicator={false}

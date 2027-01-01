@@ -31,7 +31,6 @@ export default function ItineraryScreen({ navigation, route }) {
   const {
     trips,
     selectedTrip,
-    selectedTripId,
     setSelectedTripId,
     setStartDate,
     addActivity,
@@ -52,7 +51,12 @@ export default function ItineraryScreen({ navigation, route }) {
     }
   }, [tripIdParam, setSelectedTripId]);
 
-  const trip = selectedTrip;
+  const trip = useMemo(() => {
+    if (tripIdParam) {
+      return trips.find((item) => item.id === tripIdParam) || selectedTrip;
+    }
+    return selectedTrip;
+  }, [tripIdParam, trips, selectedTrip]);
 
   const days = useMemo(() => getTripDays(trip), [trip]);
   const startDate = useMemo(
@@ -128,7 +132,7 @@ export default function ItineraryScreen({ navigation, route }) {
         <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
         <View style={styles.titleBlock}>
           <Text style={[styles.headerTitle, { color: theme.text }]} numberOfLines={1}>
-            Itinéraire
+            {trip.title || 'Itinéraire'}
           </Text>
           <TouchableOpacity
             style={styles.startDateBtn}
@@ -154,67 +158,6 @@ export default function ItineraryScreen({ navigation, route }) {
             {budgetTotal > 0 ? `/${budgetTotal.toFixed(0)}` : ''} DH
           </Text>
         </Pressable>
-      </View>
-
-      {/* Sélecteur de voyage synchronisé avec Mes voyages & Budget */}
-      <View style={styles.tripSelectorSection}>
-        <Text style={[styles.selectorLabel, { color: theme.textSecondary }]}>
-          SÉLECTIONNER UN VOYAGE ({trips.length})
-        </Text>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.tripChipsRow}
-        >
-          {trips.map((item) => {
-            const active = item.id === selectedTripId;
-            const actCount = Array.isArray(item.activities) ? item.activities.length : 0;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                onPress={() => {
-                  setSelectedTripId(item.id);
-                  setSelectedDay(getTripDays(item)[0] || 1);
-                }}
-                activeOpacity={0.8}
-                style={[
-                  styles.tripChip,
-                  {
-                    backgroundColor: active ? theme.accent : theme.surface,
-                    borderColor: active ? theme.accent : theme.border,
-                  },
-                ]}
-              >
-                <View style={styles.tripChipTop}>
-                  <Ionicons
-                    name="airplane-outline"
-                    size={14}
-                    color={active ? '#FFFFFF' : theme.accent}
-                  />
-                  <Text
-                    style={[
-                      styles.tripChipTitle,
-                      { color: active ? '#FFFFFF' : theme.text },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {item.title || 'Voyage sans titre'}
-                  </Text>
-                </View>
-                <Text
-                  style={[
-                    styles.tripChipSub,
-                    { color: active ? 'rgba(255,255,255,0.85)' : theme.textSecondary },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {actCount} activité{actCount > 1 ? 's' : ''} •{' '}
-                  {getTripDays(item).length} j
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
       </View>
 
       {showDatePicker ? (
@@ -361,43 +304,6 @@ const styles = StyleSheet.create({
   budgetPillText: {
     fontSize: 12,
     fontWeight: '700',
-  },
-  tripSelectorSection: {
-    paddingHorizontal: 16,
-    marginBottom: 10,
-  },
-  selectorLabel: {
-    fontSize: 11,
-    fontWeight: '700',
-    letterSpacing: 0.5,
-    marginBottom: 6,
-  },
-  tripChipsRow: {
-    gap: 8,
-    paddingBottom: 2,
-  },
-  tripChip: {
-    minWidth: 138,
-    maxWidth: 195,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    gap: 2,
-  },
-  tripChipTop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  tripChipTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    flexShrink: 1,
-  },
-  tripChipSub: {
-    fontSize: 11,
-    fontWeight: '600',
   },
   datePickerBox: {
     marginHorizontal: 16,
