@@ -293,6 +293,13 @@ function mapTripToDestination(trip) {
     }))
     .sort((first, second) => second.amount - first.amount);
 
+  const coordStop =
+    stops.find((stop) => {
+      const lat = toCoordinate(stop?.latitude);
+      const lng = toCoordinate(stop?.longitude);
+      return lat !== null && lng !== null && !(lat === 0 && lng === 0);
+    }) || null;
+
   return {
     id: trip.id,
     isTrip: true,
@@ -308,9 +315,9 @@ function mapTripToDestination(trip) {
     description:
       trip.description ||
       `Programme indicatif sur ${totalDays} jour${totalDays === 1 ? '' : 's'} avec ${stops.length} étape${stops.length === 1 ? '' : 's'}${activities.length > 0 ? ` et ${activities.length} activité${activities.length === 1 ? '' : 's'}` : ''}.`,
-    image: firstStop.image || null,
-    latitude: Number.isFinite(firstStop.latitude) ? firstStop.latitude : null,
-    longitude: Number.isFinite(firstStop.longitude) ? firstStop.longitude : null,
+    image: firstStop.image || stops.find((stop) => stop?.image)?.image || null,
+    latitude: coordStop ? toCoordinate(coordStop.latitude) : null,
+    longitude: coordStop ? toCoordinate(coordStop.longitude) : null,
     recommendedDays: totalDays,
     durationBadge: `${totalDays} jour${totalDays === 1 ? '' : 's'} de voyage`,
     activitiesCount: activities.length,

@@ -138,7 +138,7 @@ export default function HomeScreen({ navigation }) {
 
     return (
       <Pressable
-        onPress={() => navigation.navigate('Mes voyages')}
+        onPress={() => navigation.navigate('DestinationDetail', { tripId: trip.id, trip })}
         style={[styles.tripCard, { backgroundColor: theme.surface, borderColor: theme.border }]}
       >
         <View style={styles.tripHero}>

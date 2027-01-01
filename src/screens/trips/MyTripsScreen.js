@@ -77,6 +77,14 @@ export default function MyTripsScreen({ navigation }) {
     [performDelete]
   );
 
+  const openTripDetail = useCallback(
+    (trip) => {
+      setSelectedTripId(trip.id);
+      navigation.navigate('DestinationDetail', { tripId: trip.id, trip });
+    },
+    [navigation, setSelectedTripId]
+  );
+
   const openItinerary = useCallback(
     (trip) => {
       setSelectedTripId(trip.id);
@@ -162,6 +170,7 @@ export default function MyTripsScreen({ navigation }) {
           renderItem={({ item }) => (
             <TripCard
               trip={item}
+              onPress={() => openTripDetail(item)}
               onOpenItinerary={() => openItinerary(item)}
               onOpenBudget={() => openBudget(item)}
               onEdit={() => setEditingTrip(item)}
