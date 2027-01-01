@@ -38,11 +38,19 @@ export default function FavoritesScreen({ navigation }) {
     [favoriteIds, destinations]
   );
 
-  const openDetail = (destination) =>
+  const openDetail = (destination) => {
+    if (destination.source === 'trip' || destination.tripId) {
+      navigation.navigate('DestinationDetail', {
+        tripId: destination.tripId || destination.id,
+        trip: destination.trip,
+      });
+      return;
+    }
     navigation.navigate('DestinationDetail', {
       destinationId: destination.id,
       destination,
     });
+  };
 
   const renderEmpty = () => {
     if (!isReady) {

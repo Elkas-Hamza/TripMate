@@ -15,8 +15,15 @@ service cloud.firestore {
       allow read: if request.auth != null
         && (resource.data.ownerId == request.auth.uid || resource.data.isPublic == true);
       allow update: if request.auth != null
-        && resource.data.ownerId == request.auth.uid
-        && request.resource.data.ownerId == resource.data.ownerId;
+        && (
+          (resource.data.ownerId == request.auth.uid
+            && request.resource.data.ownerId == resource.data.ownerId)
+          || (
+            request.resource.data.diff(resource.data).affectedKeys().hasOnly(['enrolledCount'])
+            && request.resource.data.enrolledCount is int
+            && request.resource.data.enrolledCount >= 0
+          )
+        );
       allow delete: if request.auth != null
         && resource.data.ownerId == request.auth.uid;
     }

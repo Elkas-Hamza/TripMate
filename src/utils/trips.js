@@ -63,6 +63,44 @@ export function pickHomeTrip(trips, today = new Date()) {
   )[0] ?? null;
 }
 
+function toCoordinate(value) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+// Transforme un voyage public Firestore en carte de destination pour Home / Favoris.
+export function tripToCatalogItem(trip) {
+  if (!trip?.id) return null;
+
+  const destinations = Array.isArray(trip.destinations) ? trip.destinations : [];
+  const first = destinations[0] || {};
+  const name =
+    first.name || first.city || first.place || trip.title || 'Voyage sans titre';
+
+  const enrolledCount =
+    Number(trip.enrolledCount ?? trip.participantsCount ?? trip.enrollmentsCount) || 0;
+
+  return {
+    id: trip.id,
+    tripId: trip.id,
+    trip,
+    source: 'trip',
+    name,
+    country: first.country || '',
+    capital: first.capital || '',
+    language: first.language || '',
+    currency: first.currency || '',
+    category: trip.category || first.category || 'Voyages',
+    rating: Number(trip.rating) || 0,
+    enrolledCount,
+    description: first.description || trip.description || '',
+    highlights: Array.isArray(first.highlights) ? first.highlights : [],
+    latitude: toCoordinate(first.latitude),
+    longitude: toCoordinate(first.longitude),
+    image: first.image ?? trip.image ?? null,
+  };
+}
+
 // Le voyage ne stocke pas d'image : on la reprend du catalogue quand le nom correspond.
 export function resolveTripDestination(trip, catalog) {
   const first = Array.isArray(trip?.destinations) ? trip.destinations[0] : null;

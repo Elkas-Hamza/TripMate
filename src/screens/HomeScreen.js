@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
-import { useTripPlanning } from '../context/TripPlanningContext';
 import { useCatalog } from '../hooks/useCatalog';
 import { useHomeTrips } from '../hooks/useHomeTrips';
 import { fetchTripWeather } from '../services/weather';
@@ -34,7 +33,6 @@ export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
-  const { selectedTripId } = useTripPlanning();
   const { destinations, status: catalogStatus } = useCatalog();
   const { trips, loading: tripsLoading, error: tripsError } = useHomeTrips();
   const [category, setCategory] = useState(ALL_CATEGORIES);
@@ -42,16 +40,8 @@ export default function HomeScreen({ navigation }) {
   const firstName = user?.fullName?.split(' ')[0] || 'Voyageur';
   const initial = firstName.charAt(0).toUpperCase();
 
-  // Priorité au voyage sélectionné (dernier créé ou ouvert), sinon voyage en cours / prochain.
-  const homeTrip = useMemo(() => {
-    const selectedTrips = selectedTripId
-      ? trips.filter((trip) => trip.id === selectedTripId)
-      : [];
-    return (
-      pickHomeTrip(selectedTrips, new Date()) ??
-      pickHomeTrip(trips, new Date())
-    );
-  }, [trips, selectedTripId]);
+  // Affiche le voyage dont la période contient aujourd'hui, sinon le prochain par date.
+  const homeTrip = useMemo(() => pickHomeTrip(trips, new Date()), [trips]);
   const tripDestination = homeTrip
     ? resolveTripDestination(homeTrip.trip, destinations)
     : null;
@@ -66,12 +56,16 @@ export default function HomeScreen({ navigation }) {
     () =>
       destinations
         .filter((item) => category === ALL_CATEGORIES || item.category === category)
-        .sort((first, second) => (second.rating ?? 0) - (first.rating ?? 0)),
+        .sort(
+          (first, second) =>
+            (second.enrolledCount ?? 0) - (first.enrolledCount ?? 0) ||
+            (second.rating ?? 0) - (first.rating ?? 0)
+        ),
     [destinations, category]
   );
   const popular = filtered.slice(0, 6);
   const popularIds = new Set(popular.map((item) => item.id));
-  const inspirations = destinations.filter((item) => !popularIds.has(item.id)).slice(0, 2);
+  const inspirations = filtered.filter((item) => !popularIds.has(item.id)).slice(0, 2);
 
   const favoriteDestinations = useMemo(
     () => destinations.filter((item) => isFavorite(item.id)).slice(0, 3),
@@ -116,8 +110,13 @@ export default function HomeScreen({ navigation }) {
 
   const weather = forecast.key === forecastKey ? forecast.data : null;
 
-  const openDestination = (item) =>
+  const openDestination = (item) => {
+    if (item.source === 'trip' || item.tripId) {
+      navigation.navigate('DestinationDetail', { tripId: item.tripId || item.id, trip: item.trip });
+      return;
+    }
     navigation.navigate('DestinationDetail', { destinationId: item.id, destination: item });
+  };
 
   const renderTripCard = () => {
     if (tripsLoading) {
@@ -299,7 +298,14 @@ export default function HomeScreen({ navigation }) {
                       {item.name}
                     </Text>
                     <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]} numberOfLines={1}>
-                      {item.country}
+                      {[
+                        item.country,
+                        item.enrolledCount > 0
+                          ? `${item.enrolledCount} inscrit${item.enrolledCount > 1 ? 's' : ''}`
+                          : null,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </Text>
                   </View>
                 </Pressable>
@@ -322,9 +328,13 @@ export default function HomeScreen({ navigation }) {
                     <DestinationImage source={item.image} />
                   </View>
                   <View style={styles.inspirationText}>
-                    <Text style={[styles.cardTitle, { color: theme.text }]}>{item.country}</Text>
+                    <Text style={[styles.cardTitle, { color: theme.text }]}>
+                      {item.source === 'trip' ? item.country || item.name : item.country}
+                    </Text>
                     <Text style={[styles.cardSubtitle, { color: theme.textSecondary }]}>
-                      Capitale : {item.capital} · Langue : {item.language}
+                      {item.source === 'trip'
+                        ? item.name
+                        : `Capitale : ${item.capital} · Langue : ${item.language}`}
                     </Text>
                   </View>
                 </Pressable>
