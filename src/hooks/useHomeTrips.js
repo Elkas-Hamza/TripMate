@@ -5,6 +5,7 @@ import {
   subscribeTrips,
   subscribeUserEnrollments,
 } from '../services/firestore/trips';
+import { isTripPastDue } from '../utils/trips';
 
 // Voyages de l'utilisateur : ceux qu'il a créés et ceux auxquels il a rejoint.
 export function useHomeTrips() {
@@ -48,7 +49,10 @@ export function useHomeTrips() {
 
   const trips = useMemo(() => {
     const joined = publicTrips.filter(
-      (trip) => enrolledIds.includes(trip.id) && trip.ownerId !== userId
+      (trip) =>
+        enrolledIds.includes(trip.id) &&
+        trip.ownerId !== userId &&
+        !isTripPastDue(trip)
     );
     const seen = new Set();
     return [...ownTrips, ...joined].filter((trip) => {

@@ -42,6 +42,12 @@ export function getTripStatus(trip, today = new Date()) {
   return { kind: 'past' };
 }
 
+export function isTripPastDue(trip, today = new Date()) {
+  const end = parseTripDate(trip?.endDate);
+  if (!end) return false;
+  return startOfDay(today) > end;
+}
+
 // Un voyage en cours passe avant les voyages à venir, puis on prend le plus proche.
 export function pickHomeTrip(trips, today = new Date()) {
   const candidates = trips
@@ -68,7 +74,7 @@ export function resolveTripDestination(trip, catalog) {
   return {
     name: label,
     country: first.country || match?.country || '',
-    image: match?.image ?? first.image ?? null,
+    image: first.image ?? match?.image ?? null,
     latitude: Number.isFinite(first.latitude) ? first.latitude : match?.latitude ?? null,
     longitude: Number.isFinite(first.longitude) ? first.longitude : match?.longitude ?? null,
   };

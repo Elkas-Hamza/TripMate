@@ -1288,6 +1288,25 @@ export default function DestinationDetailScreen({ navigation, route }) {
               Ajouter au voyage
             </Text>
           </Pressable>
+
+          <View style={styles.tripActionButtons}>
+            <Pressable
+              onPress={() => navigation.navigate('TripItinerary', { tripId: tripId || destination.id })}
+              style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+            >
+              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+                Voir l’itinéraire
+              </Text>
+            </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('Budget', { tripId: tripId || destination.id })}
+              style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
+            >
+              <Text style={[styles.secondaryButtonText, { color: theme.text }]}>
+                Budget
+              </Text>
+            </Pressable>
+          </View>
         </View>
       </ScrollView>
 
@@ -1839,5 +1858,12 @@ const styles = StyleSheet.create({
   primaryButtonText: {
     fontSize: 16,
     fontWeight: '700',
+  },
+  tripActionButtons: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 12,
   },
 });

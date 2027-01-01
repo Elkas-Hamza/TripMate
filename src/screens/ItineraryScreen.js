@@ -13,6 +13,8 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useTripPlanning } from '../context/TripPlanningContext';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { getFirebaseDb } from '../services/firebase';
 import Button from '../components/ui/Button';
 import IconButton from '../components/IconButton';
 import TripMapView from '../components/trips/TripMapView';
@@ -44,6 +46,7 @@ export default function ItineraryScreen({ navigation, route }) {
   } = useTripPlanning();
 
   const tripIdParam = route?.params?.tripId;
+  const [fetchedTrip, setFetchedTrip] = useState(null);
 
   // Synchronise le voyage actif si l'écran est ouvert avec un tripId spécifique
   useEffect(() => {
@@ -52,7 +55,42 @@ export default function ItineraryScreen({ navigation, route }) {
     }
   }, [tripIdParam, setSelectedTripId]);
 
-  const trip = selectedTrip;
+  const shouldFetchTrip = Boolean(tripIdParam) && !trips.some((t) => t.id === tripIdParam);
+
+  // Charge le voyage directement depuis Firestore quand il n'est pas dans la liste
+  // des voyages possédés (cas d'un voyage rejoint via l'Explorer).
+  useEffect(() => {
+    if (!shouldFetchTrip) return undefined;
+    let active = true;
+    const unsubscribe = onSnapshot(
+      doc(getFirebaseDb(), 'trips', tripIdParam),
+      (snap) => {
+        if (!active) return;
+        setFetchedTrip(snap.exists() ? { ...snap.data(), id: snap.id } : null);
+      },
+      (error) => {
+        if (!active) return;
+        console.warn('Chargement du voyage rejoint impossible', error);
+        setFetchedTrip(null);
+      }
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [shouldFetchTrip, tripIdParam, setFetchedTrip]);
+
+  // Privilégie le voyage demandé par l'URL (tripId), qu'il soit possédé ou rejoint.
+  const trip = useMemo(() => {
+    if (tripIdParam) {
+      return (
+        trips.find((t) => t.id === tripIdParam) ||
+        (shouldFetchTrip ? fetchedTrip : null) ||
+        selectedTrip
+      );
+    }
+    return selectedTrip;
+  }, [trips, selectedTrip, tripIdParam, shouldFetchTrip, fetchedTrip]);
 
   const days = useMemo(() => getTripDays(trip), [trip]);
   const startDate = useMemo(
@@ -128,7 +166,7 @@ export default function ItineraryScreen({ navigation, route }) {
         <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
         <View style={styles.titleBlock}>
           <Text style={[styles.headerTitle, { color: theme.text }]} numberOfLines={1}>
-            Itinéraire
+            {trip ? trip.title : 'Itinéraire'}
           </Text>
           <TouchableOpacity
             style={styles.startDateBtn}

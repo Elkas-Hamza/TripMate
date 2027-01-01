@@ -9,13 +9,25 @@ export function hasDestination(trip, destination) {
   );
 }
 
+function getDestinationImageUri(destination) {
+  const image = destination?.image;
+  if (typeof image === 'string') return image.trim() || null;
+  if (image && typeof image === 'object') {
+    const uri = image.uri || image.url || image.src;
+    return typeof uri === 'string' && uri.trim() ? uri.trim() : null;
+  }
+  return null;
+}
+
 export function toTripDestination(destination) {
+  const imageUri = getDestinationImageUri(destination);
   return {
     name: destination.name,
     city: destination.name,
     country: destination.country || '',
     latitude: Number.isFinite(destination.latitude) ? destination.latitude : null,
     longitude: Number.isFinite(destination.longitude) ? destination.longitude : null,
+    image: imageUri ? { uri: imageUri } : null,
   };
 }
 

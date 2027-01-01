@@ -18,6 +18,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useTripPlanning } from '../context/TripPlanningContext';
+import { doc, onSnapshot } from 'firebase/firestore';
+import { getFirebaseDb } from '../services/firebase';
 import Button from '../components/ui/Button';
 import IconButton from '../components/IconButton';
 import {
@@ -41,8 +43,6 @@ export default function BudgetScreen({ navigation, route }) {
     selectedTrip,
     selectedTripId,
     setSelectedTripId,
-    expenses,
-    budgetLimit,
     setBudgetLimit,
     addExpense,
     updateExpense,
@@ -50,12 +50,58 @@ export default function BudgetScreen({ navigation, route }) {
   } = useTripPlanning();
 
   const tripIdParam = route?.params?.tripId;
+  const [fetchedTrip, setFetchedTrip] = useState(null);
 
   useEffect(() => {
     if (tripIdParam) {
       setSelectedTripId(tripIdParam);
     }
   }, [tripIdParam, setSelectedTripId]);
+
+  const shouldFetchTrip = Boolean(tripIdParam) && !trips.some((t) => t.id === tripIdParam);
+
+  // Charge le voyage directement depuis Firestore quand il n'est pas dans la liste
+  // des voyages possédés (cas d'un voyage rejoint via l'Explorer).
+  useEffect(() => {
+    if (!shouldFetchTrip) return undefined;
+    let active = true;
+    const unsubscribe = onSnapshot(
+      doc(getFirebaseDb(), 'trips', tripIdParam),
+      (snap) => {
+        if (!active) return;
+        setFetchedTrip(snap.exists() ? { ...snap.data(), id: snap.id } : null);
+      },
+      (error) => {
+        if (!active) return;
+        console.warn('Chargement du voyage rejoint impossible', error);
+        setFetchedTrip(null);
+      }
+    );
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [shouldFetchTrip, tripIdParam, setFetchedTrip]);
+
+  // Privilégie le voyage demandé par l'URL (tripId), qu'il soit possédé ou rejoint.
+  const trip = useMemo(() => {
+    if (tripIdParam) {
+      return (
+        trips.find((t) => t.id === tripIdParam) ||
+        (shouldFetchTrip ? fetchedTrip : null) ||
+        selectedTrip
+      );
+    }
+    return selectedTrip;
+  }, [trips, selectedTrip, tripIdParam, shouldFetchTrip, fetchedTrip]);
+
+  // Données d'affichage du voyage (possédé ou rejoint), sans retomber sur
+  // les données du contexte qui pourraient appartenir à un autre voyage.
+  const tripExpenses = useMemo(
+    () => (Array.isArray(trip?.expenses) ? trip.expenses : []),
+    [trip]
+  );
+  const tripBudgetLimit = trip?.budgetLimit ?? '';
 
   const colors = {
     bg: theme.background,
@@ -81,7 +127,7 @@ export default function BudgetScreen({ navigation, route }) {
   const [error, setError] = useState('');
 
   const openAddModal = () => {
-    if (!selectedTrip) return;
+    if (!trip) return;
     setEditingId(null);
     setLabel('');
     setAmount('');
@@ -100,7 +146,7 @@ export default function BudgetScreen({ navigation, route }) {
   };
 
   const handleSaveExpense = () => {
-    if (!selectedTrip) return;
+    if (!trip) return;
     const parsedAmount = parseFloat(amount.replace(',', '.'));
     if (!label.trim()) {
       setError('Veuillez saisir un libellé.');
@@ -119,7 +165,7 @@ export default function BudgetScreen({ navigation, route }) {
           amount: parsedAmount,
           category,
         },
-        selectedTrip.id
+        trip.id
       );
     } else {
       addExpense(
@@ -128,14 +174,14 @@ export default function BudgetScreen({ navigation, route }) {
           amount: parsedAmount,
           category,
         },
-        selectedTrip.id
+        trip.id
       );
     }
     setModalVisible(false);
   };
 
   const handleDeleteExpense = (item) => {
-    if (!selectedTrip) return;
+    if (!trip) return;
     const message = item.fromItinerary
       ? 'Supprimer cette dépense ? Le coût estimé sera également retiré de l’activité associée dans l’itinéraire.'
       : 'Supprimer cette dépense ?';
@@ -144,39 +190,39 @@ export default function BudgetScreen({ navigation, route }) {
       {
         text: 'Supprimer',
         style: 'destructive',
-        onPress: () => deleteExpense(item.id, selectedTrip.id),
+        onPress: () => deleteExpense(item.id, trip.id),
       },
     ]);
   };
 
   const totalSpent = useMemo(
     () =>
-      expenses.reduce((sum, item) => {
+      tripExpenses.reduce((sum, item) => {
         const value = parseFloat(item?.amount);
         return sum + (Number.isFinite(value) ? value : 0);
       }, 0),
-    [expenses]
+    [tripExpenses]
   );
 
-  const numericLimit = parseFloat(String(budgetLimit || '').replace(',', '.')) || 0;
+  const numericLimit = parseFloat(String(tripBudgetLimit || '').replace(',', '.')) || 0;
   const remaining = numericLimit - totalSpent;
   const progress = numericLimit > 0 ? Math.min(totalSpent / numericLimit, 1) : 0;
   const percent = numericLimit > 0 ? Math.round((totalSpent / numericLimit) * 100) : 0;
 
   const breakdownByCategory = useMemo(() => {
     return BUDGET_CATEGORIES.map((cat) => {
-      const sum = expenses
+      const sum = tripExpenses
         .filter((e) => e.category === cat.id)
         .reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
       const ratio = totalSpent > 0 ? sum / totalSpent : 0;
       return { ...cat, sum, ratio };
     });
-  }, [expenses, totalSpent]);
+  }, [tripExpenses, totalSpent]);
 
   const filteredExpenses = useMemo(() => {
-    if (activeFilter === 'Toutes') return expenses;
-    return expenses.filter((e) => e.category === activeFilter);
-  }, [expenses, activeFilter]);
+    if (activeFilter === 'Toutes') return tripExpenses;
+    return tripExpenses.filter((e) => e.category === activeFilter);
+  }, [tripExpenses, activeFilter]);
 
   const renderExpense = ({ item }) => {
     const cat = getBudgetCategoryInfo(item.category);
@@ -262,7 +308,7 @@ export default function BudgetScreen({ navigation, route }) {
     );
   }
 
-  if (!selectedTrip) {
+  if (!trip) {
     return (
       <View
         style={[
@@ -321,7 +367,7 @@ export default function BudgetScreen({ navigation, route }) {
           <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
         ) : null}
         <View style={{ flex: 1 }}>
-          <Text style={[styles.header, { color: colors.text }]}>Budget</Text>
+          <Text style={[styles.header, { color: colors.text }]}>{trip ? trip.title : 'Budget'}</Text>
           <Text style={[styles.subHeader, { color: colors.textMuted }]}>
             Sélectionnez un voyage pour gérer ses dépenses
           </Text>
@@ -329,7 +375,7 @@ export default function BudgetScreen({ navigation, route }) {
 
         <Pressable
           onPress={() =>
-            navigation.navigate('TripItinerary', { tripId: selectedTrip.id })
+            navigation.navigate('TripItinerary', { tripId: trip.id })
           }
           accessibilityRole="button"
           style={[styles.itineraryLinkBtn, { backgroundColor: colors.accentSoft }]}
@@ -423,10 +469,10 @@ export default function BudgetScreen({ navigation, route }) {
                     style={[styles.selectedTripName, { color: colors.text }]}
                     numberOfLines={1}
                   >
-                    {selectedTrip.title || 'Voyage sans titre'}
+                    {trip.title || 'Voyage sans titre'}
                   </Text>
                   <Text style={[styles.selectedTripDates, { color: colors.textMuted }]}>
-                    {formatTripDateRange(selectedTrip.startDate, selectedTrip.endDate)}
+                    {formatTripDateRange(trip.startDate, trip.endDate)}
                   </Text>
                 </View>
                 <Text
@@ -452,8 +498,8 @@ export default function BudgetScreen({ navigation, route }) {
                   { color: colors.text, borderColor: colors.border },
                 ]}
                 keyboardType="numeric"
-                value={budgetLimit}
-                onChangeText={(val) => setBudgetLimit(val, selectedTrip.id)}
+                value={tripBudgetLimit}
+                onChangeText={(val) => setBudgetLimit(val, trip.id)}
                 placeholder="Ex: 5000"
                 placeholderTextColor={colors.textMuted}
               />
@@ -617,7 +663,7 @@ export default function BudgetScreen({ navigation, route }) {
             </View>
 
             <Text style={[styles.modalTripNote, { color: colors.accent }]}>
-              Voyage : {selectedTrip.title || 'Voyage sans titre'}
+              Voyage : {trip.title || 'Voyage sans titre'}
             </Text>
 
             {error ? (
