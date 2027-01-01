@@ -35,7 +35,7 @@ function getRegion(points) {
   };
 }
 
-function IosTripMap({ points, mapKey, theme }) {
+function IosTripMap({ points, mapKey, theme, interactive }) {
   const mapRef = useRef(null);
   const region = useMemo(() => getRegion(points), [points]);
 
@@ -56,7 +56,7 @@ function IosTripMap({ points, mapKey, theme }) {
     if (!mapRef.current || allCoords.length <= 1) return;
     if (typeof mapRef.current.fitToCoordinates === 'function') {
       mapRef.current.fitToCoordinates(allCoords, {
-        edgePadding: { top: 36, right: 36, bottom: 36, left: 36 },
+        edgePadding: { top: 44, right: 44, bottom: 44, left: 44 },
         animated: false,
       });
     }
@@ -68,6 +68,10 @@ function IosTripMap({ points, mapKey, theme }) {
       ref={mapRef}
       style={styles.map}
       initialRegion={region}
+      scrollEnabled={interactive}
+      zoomEnabled={interactive}
+      rotateEnabled={interactive}
+      pitchEnabled={interactive}
       onMapReady={handleMapReady}
     >
       {destinationCoords.length >= 2 ? (
@@ -98,26 +102,36 @@ function IosTripMap({ points, mapKey, theme }) {
   );
 }
 
-export default function TripMapCanvas({ points = [], mapKey, theme }) {
+export default function TripMapCanvas({ points = [], mapKey, theme, interactive = true }) {
   const [loadedKey, setLoadedKey] = useState(null);
 
   const html = useMemo(
     () =>
       buildRouteMapHtml(points, theme?.accent || '#0F7A6C', {
-        interactive: true,
+        interactive,
         connectDestinationsOnly: true,
       }),
-    [points, theme?.accent]
+    [points, theme?.accent, interactive]
   );
 
   if (Platform.OS === 'ios') {
-    return <IosTripMap points={points} mapKey={mapKey} theme={theme} />;
+    return (
+      <IosTripMap
+        points={points}
+        mapKey={mapKey}
+        theme={theme}
+        interactive={interactive}
+      />
+    );
   }
 
   const isLoading = loadedKey !== mapKey;
 
   return (
-    <View style={[styles.container, { backgroundColor: theme?.surfaceAlt || '#E5E7EB' }]}>
+    <View
+      pointerEvents={interactive ? 'auto' : 'none'}
+      style={[styles.container, { backgroundColor: theme?.surfaceAlt || '#E5E7EB' }]}
+    >
       <WebView
         key={mapKey}
         source={{ html, baseUrl: 'https://tripmate.app/' }}
