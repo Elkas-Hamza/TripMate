@@ -12,7 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase';
-import { isTripPastDue, tripsOverlapInTime } from '../../utils/trips';
+import { isTripPastDue } from '../../utils/trips';
 
 function tripsCollection() {
   return collection(getFirebaseDb(), 'trips');
@@ -101,6 +101,28 @@ export function subscribePublicTrips(onData, onError) {
   );
 }
 
+// Ajuste le nombre d'inscrits d'un voyage sans jamais descendre sous 0.
+async function adjustEnrolledCount(tripId, delta) {
+  const db = getFirebaseDb();
+  try {
+    await runTransaction(db, async (transaction) => {
+      const tripRef = doc(tripsCollection(), tripId);
+      const tripSnapshot = await transaction.get(tripRef);
+      if (!tripSnapshot.exists()) return;
+      const current = Math.max(0, Number(tripSnapshot.data().enrolledCount) || 0);
+      const next = Math.max(0, current + delta);
+      if (next === current) return;
+      transaction.update(tripRef, { enrolledCount: next });
+    });
+  } catch (error) {
+    console.warn('Compteur d’inscrits non mis à jour', error);
+  }
+}
+
+export async function decrementEnrolledCount(tripId) {
+  return adjustEnrolledCount(tripId, -1);
+}
+
 const pendingAutoCancels = new Set();
 
 async function autoCancelExpiredEnrollments(uid, enrollments) {
@@ -113,6 +135,9 @@ async function autoCancelExpiredEnrollments(uid, enrollments) {
         const tripSnapshot = await getDoc(doc(tripsCollection(), enrollment.id));
         if (tripSnapshot.exists() && !isTripPastDue(tripSnapshot.data())) return;
         await deleteDoc(enrollment.ref);
+        if (tripSnapshot.exists()) {
+          await decrementEnrolledCount(enrollment.id);
+        }
       } catch (error) {
         console.warn('Annulation automatique de l’inscription impossible', error);
       } finally {
@@ -134,29 +159,19 @@ export function subscribeUserEnrollments(uid, onData, onError) {
 }
 
 export async function leaveTrip(uid, tripId) {
-  await deleteDoc(doc(getFirebaseDb(), 'users', uid, 'enrolledTrips', tripId));
+  const db = getFirebaseDb();
+  const enrollmentRef = doc(db, 'users', uid, 'enrolledTrips', tripId);
+  const enrollmentSnapshot = await getDoc(enrollmentRef);
+  await deleteDoc(enrollmentRef);
+  if (enrollmentSnapshot.exists()) {
+    await decrementEnrolledCount(tripId);
+  }
 }
 
 export async function enrollInTrip(uid, tripId) {
   const db = getFirebaseDb();
   const tripRef = doc(tripsCollection(), tripId);
   const enrollmentRef = doc(db, 'users', uid, 'enrolledTrips', tripId);
-
-  const enrollmentsSnapshot = await getDocs(
-    collection(db, 'users', uid, 'enrolledTrips')
-  );
-  const otherTripIds = enrollmentsSnapshot.docs
-    .map((enrollment) => enrollment.id)
-    .filter((enrolledTripId) => enrolledTripId !== tripId);
-  const otherTrips = (
-    await Promise.all(
-      otherTripIds.map((enrolledTripId) =>
-        getDoc(doc(tripsCollection(), enrolledTripId)).catch(() => null)
-      )
-    )
-  )
-    .filter((snapshot) => snapshot?.exists())
-    .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }));
 
   return runTransaction(db, async (transaction) => {
     const tripSnapshot = await transaction.get(tripRef);
@@ -193,6 +208,14 @@ export async function enrollInTrip(uid, tripId) {
     });
     return true;
   });
+
+  // Met à jour le compteur public d'inscrits (les règles Firestore autorisent
+  // uniquement ce champ à être modifié par un voyageur non propriétaire).
+  if (joined) {
+    await adjustEnrolledCount(tripId, 1);
+  }
+
+  return joined;
 }
 
 export async function createTrip(uid, data) {
