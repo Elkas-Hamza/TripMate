@@ -74,7 +74,7 @@ export function resolveTripDestination(trip, catalog) {
   return {
     name: label,
     country: first.country || match?.country || '',
-    image: match?.image ?? first.image ?? null,
+    image: first.image ?? match?.image ?? null,
     latitude: Number.isFinite(first.latitude) ? first.latitude : match?.latitude ?? null,
     longitude: Number.isFinite(first.longitude) ? first.longitude : match?.longitude ?? null,
   };

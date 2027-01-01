@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { subscribeDestinations } from '../services/firestore/destinations';
-import seedDestinations from '../data/destinations.json';
 
-// Catalogue Firestore en direct, avec les données locales si la lecture échoue.
+// Catalogue Firestore uniquement : aucune donnée locale de secours.
 export function useCatalog() {
-  const [destinations, setDestinations] = useState(seedDestinations);
+  const [destinations, setDestinations] = useState([]);
   const [status, setStatus] = useState('loading');
 
   useEffect(() => {
@@ -13,17 +12,21 @@ export function useCatalog() {
     try {
       unsubscribe = subscribeDestinations(
         (items) => {
-          if (items.length > 0) setDestinations(items);
+          setDestinations(items);
           setStatus('ready');
         },
         (error) => {
           console.warn('Catalogue Firestore impossible', error);
-          setStatus('fallback');
+          setDestinations([]);
+          setStatus('error');
         }
       );
     } catch (error) {
       console.warn('Abonnement au catalogue impossible', error);
-      Promise.resolve().then(() => setStatus('fallback'));
+      Promise.resolve().then(() => {
+        setDestinations([]);
+        setStatus('error');
+      });
     }
 
     return () => unsubscribe();

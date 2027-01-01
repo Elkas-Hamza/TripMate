@@ -1,57 +1,31 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { darkTheme, lightTheme } from './theme';
 import { useAuth } from '../context/AuthContext';
 import { updateUserThemeMode } from '../services/firestore/users';
 
-const STORAGE_KEY = 'tripmate.theme.mode';
-
 const ThemeContext = createContext(null);
+
+function normalizeMode(value) {
+  return value === 'dark' ? 'dark' : 'light';
+}
 
 export function ThemeProvider({ children }) {
   const { user } = useAuth();
   const userId = user?.id ?? null;
-  const userThemeMode = user?.themeMode;
-  const [mode, setModeState] = useState('light');
+  const profileMode = normalizeMode(user?.themeMode);
+  const [localTheme, setLocalTheme] = useState(null);
 
-  useEffect(() => {
-    let active = true;
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((stored) => {
-        if (active && (stored === 'light' || stored === 'dark')) {
-          setModeState(stored);
-        }
-      })
-      .catch((error) => {
-        console.warn('Préférence de thème illisible', error);
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  // Applique la préférence de thème stockée dans le profil Firestore.
-  useEffect(() => {
-    if (userThemeMode !== 'light' && userThemeMode !== 'dark') return undefined;
-    let active = true;
-    Promise.resolve().then(() => {
-      if (active) setModeState(userThemeMode);
-    });
-    AsyncStorage.setItem(STORAGE_KEY, userThemeMode).catch((error) => {
-      console.warn('Impossible de mettre en cache le thème', error);
-    });
-    return () => {
-      active = false;
-    };
-  }, [userId, userThemeMode]);
+  // Le thème vient du profil Firestore ; l'état local ne sert qu'à appliquer
+  // immédiatement un changement en attendant la synchronisation Firestore.
+  const mode =
+    localTheme && localTheme.userId === userId ? localTheme.mode : profileMode;
 
   const persistMode = useCallback(
     (nextMode) => {
-      AsyncStorage.setItem(STORAGE_KEY, nextMode).catch((error) => {
-        console.warn('Impossible d’enregistrer le thème', error);
-      });
+      const normalized = normalizeMode(nextMode);
+      setLocalTheme({ userId, mode: normalized });
       if (userId) {
-        updateUserThemeMode(userId, nextMode).catch((error) => {
+        updateUserThemeMode(userId, normalized).catch((error) => {
           console.warn('Impossible de synchroniser le thème avec Firestore', error);
         });
       }
@@ -61,16 +35,13 @@ export function ThemeProvider({ children }) {
 
   const setMode = useCallback(
     (nextMode) => {
-      setModeState(nextMode);
       persistMode(nextMode);
     },
     [persistMode]
   );
 
   const toggleMode = useCallback(() => {
-    const nextMode = mode === 'light' ? 'dark' : 'light';
-    setModeState(nextMode);
-    persistMode(nextMode);
+    persistMode(mode === 'light' ? 'dark' : 'light');
   }, [mode, persistMode]);
 
   const value = useMemo(

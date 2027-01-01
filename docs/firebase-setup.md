@@ -108,8 +108,8 @@ users/{uid}/enrolledTrips/{tripId}
 - **User-created trips** live in the separate top-level `trips` collection. Every trip has an immutable `ownerId`; only trips with `isPublic: true` appear in Explorer. Owners alone can edit/delete; public trip data is readable to signed-in users.
 - **Enrollment** is an immediate, private record at `users/{uid}/enrolledTrips/{tripId}`. A user can only create/read/delete their own enrollment, and only while the trip is public.
 - Existing trips from `users/{uid}/trips` are copied to the root collection the first time that user's trips are opened, then the old copies are removed after verification.
-- **Trip destination choices** use the shared top-level `destinations` catalog; `src/data/destinations.json` is its local reference data and lookup for other screens.
-- **Theme preference** is stored locally for instant startup and synced to `users/{uid}.themeMode`.
+- **Trip destination choices** use the shared top-level `destinations` catalog in Firestore only; there is no local reference data or fallback.
+- **Theme preference** is read from and written to `users/{uid}.themeMode` in Firestore only.
 
 ## 5. Sharing the database with the team
 
