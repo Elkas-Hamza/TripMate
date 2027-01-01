@@ -16,6 +16,7 @@ export function toTripDestination(destination) {
     country: destination.country || '',
     latitude: Number.isFinite(destination.latitude) ? destination.latitude : null,
     longitude: Number.isFinite(destination.longitude) ? destination.longitude : null,
+    image: destination.image?.uri ? { uri: destination.image.uri } : null,
   };
 }
 
