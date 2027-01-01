@@ -42,6 +42,12 @@ export function getTripStatus(trip, today = new Date()) {
   return { kind: 'past' };
 }
 
+export function isTripPastDue(trip, today = new Date()) {
+  const end = parseTripDate(trip?.endDate);
+  if (!end) return false;
+  return startOfDay(today) > end;
+}
+
 // Un voyage en cours passe avant les voyages à venir, puis on prend le plus proche.
 export function pickHomeTrip(trips, today = new Date()) {
   const candidates = trips
