@@ -242,23 +242,40 @@ export function getTripTotalSpent(trip) {
   }, 0);
 }
 
+function parseValidCoordinates(latRaw, lngRaw) {
+  if (
+    latRaw === null ||
+    latRaw === undefined ||
+    latRaw === '' ||
+    lngRaw === null ||
+    lngRaw === undefined ||
+    lngRaw === ''
+  ) {
+    return null;
+  }
+  const latitude = Number(latRaw);
+  const longitude = Number(lngRaw);
+  if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) return null;
+  if (latitude === 0 && longitude === 0) return null;
+  return { latitude, longitude };
+}
+
 export function extractTripMapPoints({ destinations = [], activities = [], selectedDay = null } = {}) {
   const points = [];
   const safeDestinations = Array.isArray(destinations) ? destinations : [];
   const safeActivities = Array.isArray(activities) ? activities : [];
 
   safeDestinations.forEach((dest, index) => {
-    const lat = Number(dest?.latitude);
-    const lng = Number(dest?.longitude);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    const coords = parseValidCoordinates(dest?.latitude, dest?.longitude);
+    if (coords) {
       points.push({
         id: `dest_${dest.id || index}`,
         kind: 'destination',
         order: index + 1,
         title: dest.name || dest.city || dest.place || `Étape ${index + 1}`,
         subtitle: dest.country || dest.displayName || 'Destination',
-        latitude: lat,
-        longitude: lng,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         color: '#0F7A6C',
       });
     }
@@ -266,9 +283,8 @@ export function extractTripMapPoints({ destinations = [], activities = [], selec
 
   safeActivities.forEach((act, index) => {
     if (selectedDay !== null && act.day !== selectedDay) return;
-    const lat = Number(act?.latitude);
-    const lng = Number(act?.longitude);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) {
+    const coords = parseValidCoordinates(act?.latitude, act?.longitude);
+    if (coords) {
       const typeInfo = getActivityTypeInfo(act.type);
       points.push({
         id: `act_${act.id || index}`,
@@ -282,8 +298,8 @@ export function extractTripMapPoints({ destinations = [], activities = [], selec
         ]
           .filter(Boolean)
           .join(' • '),
-        latitude: lat,
-        longitude: lng,
+        latitude: coords.latitude,
+        longitude: coords.longitude,
         color: typeInfo.color,
       });
     }

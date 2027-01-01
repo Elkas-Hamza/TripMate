@@ -1,16 +1,9 @@
-import React, { useEffect, useMemo, useRef } from 'react';
+import React, { useMemo } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, Polyline } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { useTheme } from '../../theme/ThemeContext';
 import { extractTripMapPoints } from '../../utils/tripPlanning';
-
-const DEFAULT_REGION = {
-  latitude: 33.5731,
-  longitude: -7.5898,
-  latitudeDelta: 6,
-  longitudeDelta: 6,
-};
+import TripMapCanvas from './TripMapCanvas';
 
 export default function TripMapView({
   destinations = [],
@@ -24,61 +17,18 @@ export default function TripMapView({
   style,
 }) {
   const { theme } = useTheme();
-  const mapRef = useRef(null);
 
   const points = useMemo(
     () => extractTripMapPoints({ destinations, activities, selectedDay }),
     [destinations, activities, selectedDay]
   );
 
-  const destinationCoords = useMemo(
-    () =>
-      points
-        .filter((p) => p.kind === 'destination')
-        .map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
-    [points]
-  );
-
-  const allCoords = useMemo(
-    () => points.map((p) => ({ latitude: p.latitude, longitude: p.longitude })),
-    [points]
-  );
-
-  const initialRegion = useMemo(() => {
-    if (allCoords.length === 0) return DEFAULT_REGION;
-    return {
-      latitude: allCoords[0].latitude,
-      longitude: allCoords[0].longitude,
-      latitudeDelta: 0.35,
-      longitudeDelta: 0.35,
-    };
-  }, [allCoords]);
-
-  useEffect(() => {
-    if (!mapRef.current || allCoords.length === 0) return;
-
-    const timer = setTimeout(() => {
-      if (!mapRef.current) return;
-      if (allCoords.length === 1) {
-        mapRef.current.animateToRegion(
-          {
-            latitude: allCoords[0].latitude,
-            longitude: allCoords[0].longitude,
-            latitudeDelta: 0.18,
-            longitudeDelta: 0.18,
-          },
-          450
-        );
-      } else if (typeof mapRef.current.fitToCoordinates === 'function') {
-        mapRef.current.fitToCoordinates(allCoords, {
-          edgePadding: { top: 44, right: 44, bottom: 44, left: 44 },
-          animated: true,
-        });
-      }
-    }, 180);
-
-    return () => clearTimeout(timer);
-  }, [allCoords]);
+  const mapKey = useMemo(() => {
+    const coordsKey = points
+      .map((p) => `${p.id}:${p.latitude.toFixed(4)},${p.longitude.toFixed(4)}`)
+      .join('|');
+    return `${theme.mode}|${selectedDay ?? 'all'}|${coordsKey}`;
+  }, [points, selectedDay, theme.mode]);
 
   const destinationCount = points.filter((p) => p.kind === 'destination').length;
   const activityCount = points.filter((p) => p.kind === 'activity').length;
@@ -118,37 +68,8 @@ export default function TripMapView({
         ) : null}
       </View>
 
-      <View style={[styles.mapBox, { height }]}>
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          initialRegion={initialRegion}
-        >
-          {destinationCoords.length >= 2 ? (
-            <Polyline
-              coordinates={destinationCoords}
-              strokeColor={theme.accent}
-              strokeWidth={3}
-            />
-          ) : null}
-
-          {points.map((point) => (
-            <Marker
-              key={point.id}
-              coordinate={{
-                latitude: point.latitude,
-                longitude: point.longitude,
-              }}
-              title={
-                point.kind === 'destination'
-                  ? `${point.order}. ${point.title}`
-                  : point.title
-              }
-              description={point.subtitle}
-              pinColor={point.color}
-            />
-          ))}
-        </MapView>
+      <View style={[styles.mapBox, { height, backgroundColor: theme.surfaceAlt }]}>
+        <TripMapCanvas points={points} mapKey={mapKey} theme={theme} />
 
         {points.length === 0 ? (
           <View
@@ -235,9 +156,6 @@ const styles = StyleSheet.create({
   mapBox: {
     width: '100%',
     position: 'relative',
-  },
-  map: {
-    ...StyleSheet.absoluteFillObject,
   },
   emptyOverlay: {
     position: 'absolute',

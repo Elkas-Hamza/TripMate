@@ -41,6 +41,31 @@ function parseActivityCoordinates(item) {
 }
 
 
+function normalizePlaceText(value) {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .trim()
+    .toLocaleLowerCase('fr');
+}
+
+function findDestinationForLabel(destinations, label) {
+  const safeDests = Array.isArray(destinations) ? destinations : [];
+  const normalizedTarget = normalizePlaceText(label);
+  if (normalizedTarget) {
+    const match = safeDests.find((dest) => {
+      const candidates = [dest?.name, dest?.city, dest?.place, dest?.displayName]
+        .map(normalizePlaceText)
+        .filter(Boolean);
+      return candidates.some(
+        (cand) => cand === normalizedTarget || cand.includes(normalizedTarget) || normalizedTarget.includes(cand)
+      );
+    });
+    if (match) return match;
+  }
+  return null;
+}
+
 export default function ItineraryPlanner({
   days = [1],
   startDate,
@@ -433,6 +458,68 @@ export default function ItineraryPlanner({
       </View>
     );
   };
+
+  const pickerInitialLocation = useMemo(() => {
+    if (mapPickerTarget === 'zone') {
+      const zoneName = (customZoneInput || currentDayZone || '').trim();
+      if (!zoneName) return null;
+      const matchedDest = findDestinationForLabel(destinations, zoneName);
+      const matchedCoords = matchedDest ? parseActivityCoordinates(matchedDest) : null;
+      if (matchedCoords?.latitude !== null && matchedCoords?.longitude !== null) {
+        return {
+          latitude: matchedCoords.latitude,
+          longitude: matchedCoords.longitude,
+          place: zoneName,
+          city: matchedDest.city || '',
+          country: matchedDest.country || '',
+          shortLabel: zoneName,
+        };
+      }
+      return { place: zoneName, shortLabel: zoneName };
+    }
+
+    const trimmedLocation = (location || '').trim();
+    if (latitude !== null && longitude !== null && !(latitude === 0 && longitude === 0)) {
+      return {
+        latitude,
+        longitude,
+        place: trimmedLocation || 'Lieu sélectionné',
+        shortLabel: trimmedLocation || '',
+      };
+    }
+    if (trimmedLocation) {
+      const matchedDest = findDestinationForLabel(destinations, trimmedLocation);
+      const matchedCoords = matchedDest ? parseActivityCoordinates(matchedDest) : null;
+      if (matchedCoords?.latitude !== null && matchedCoords?.longitude !== null) {
+        return {
+          latitude: matchedCoords.latitude,
+          longitude: matchedCoords.longitude,
+          place: trimmedLocation,
+          city: matchedDest.city || '',
+          country: matchedDest.country || '',
+          shortLabel: trimmedLocation,
+        };
+      }
+      return { place: trimmedLocation, shortLabel: trimmedLocation };
+    }
+    return null;
+  }, [mapPickerTarget, customZoneInput, currentDayZone, destinations, location, latitude, longitude]);
+
+  const pickerInitialCenter = useMemo(() => {
+    const matchedDest = findDestinationForLabel(destinations, currentDayZone);
+    const candidate =
+      matchedDest ||
+      (Array.isArray(destinations)
+        ? destinations.find((d) => {
+            const c = parseActivityCoordinates(d);
+            return c.latitude !== null && c.longitude !== null;
+          })
+        : null);
+    if (!candidate) return null;
+    const coords = parseActivityCoordinates(candidate);
+    if (coords.latitude === null || coords.longitude === null) return null;
+    return coords;
+  }, [destinations, currentDayZone]);
 
   return (
     <View style={embedded ? styles.embeddedWrap : styles.fullWrap}>
@@ -958,6 +1045,8 @@ export default function ItineraryPlanner({
       {/* Carte interactive (activité ou zone du jour) */}
       <LocationPickerModal
         visible={mapPickerVisible}
+        initialLocation={pickerInitialLocation}
+        initialCenter={pickerInitialCenter}
         onClose={() => {
           setMapPickerVisible(false);
           if (mapPickerTarget === 'zone') {

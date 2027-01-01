@@ -174,7 +174,7 @@ export default function HomeScreen({ navigation }) {
             <Text style={[styles.primaryButtonText, { color: theme.accentText }]}>Voir l’itinéraire</Text>
           </Pressable>
           <Pressable
-            onPress={() => navigation.navigate('Budget')}
+            onPress={() => navigation.navigate('Budget', { tripId: trip.id })}
             style={[styles.secondaryButton, { borderColor: theme.chipBorder }]}
           >
             <Text style={[styles.secondaryButtonText, { color: theme.text }]}>Budget</Text>

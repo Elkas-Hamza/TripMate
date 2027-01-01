@@ -1,9 +1,8 @@
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import {
   Alert,
   ActivityIndicator,
   FlatList,
-  Pressable,
   StyleSheet,
   Text,
   View,
@@ -15,7 +14,6 @@ import { useTripPlanning } from '../../context/TripPlanningContext';
 import { useTheme } from '../../theme/ThemeContext';
 import Button from '../../components/ui/Button';
 import TripCard from '../../components/trips/TripCard';
-import TripMapView from '../../components/trips/TripMapView';
 import CreateTripScreen from './CreateTripScreen';
 
 export default function MyTripsScreen({ navigation }) {
@@ -33,19 +31,8 @@ export default function MyTripsScreen({ navigation }) {
 
   const [editingTrip, setEditingTrip] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
-  const [showAllMap, setShowAllMap] = useState(false);
   const deletingRef = useRef(false);
   const userId = user?.id;
-
-  const allDestinations = useMemo(
-    () => trips.flatMap((t) => (Array.isArray(t.destinations) ? t.destinations : [])),
-    [trips]
-  );
-
-  const allActivities = useMemo(
-    () => trips.flatMap((t) => (Array.isArray(t.activities) ? t.activities : [])),
-    [trips]
-  );
 
   const handleUpdated = useCallback(() => {
     setEditingTrip(null);
@@ -136,60 +123,9 @@ export default function MyTripsScreen({ navigation }) {
             Voyages, itinéraires, carte et budgets synchronisés
           </Text>
         </View>
-        {trips.length > 0 ? (
-          <View style={styles.headerButtons}>
-            <Pressable
-              onPress={() => navigation.navigate('TripItinerary')}
-              accessibilityRole="button"
-              accessibilityLabel="Ouvrir l’itinéraire des voyages"
-              style={[
-                styles.mapToggleBtn,
-                { backgroundColor: theme.accentSoft },
-              ]}
-            >
-              <Ionicons
-                name="calendar-outline"
-                size={17}
-                color={theme.accentSoftText}
-              />
-              <Text style={[styles.mapToggleText, { color: theme.accentSoftText }]}>
-                Itinéraire
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => setShowAllMap((prev) => !prev)}
-              accessibilityRole="button"
-              accessibilityLabel={
-                showAllMap ? 'Masquer la carte des voyages' : 'Afficher la carte des voyages'
-              }
-              style={[
-                styles.mapToggleBtn,
-                {
-                  backgroundColor: showAllMap ? theme.accent : theme.accentSoft,
-                },
-              ]}
-            >
-              <Ionicons
-                name="map-outline"
-                size={17}
-                color={showAllMap ? theme.accentText : theme.accentSoftText}
-              />
-              <Text
-                style={[
-                  styles.mapToggleText,
-                  { color: showAllMap ? theme.accentText : theme.accentSoftText },
-                ]}
-              >
-                Carte
-              </Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={[styles.headerIcon, { backgroundColor: theme.accentSoft }]}>
-            <Ionicons name="airplane-outline" size={22} color={theme.accentSoftText} />
-          </View>
-        )}
+        <View style={[styles.headerIcon, { backgroundColor: theme.accentSoft }]}>
+          <Ionicons name="airplane-outline" size={22} color={theme.accentSoftText} />
+        </View>
       </View>
 
       {isLoading ? (
@@ -223,17 +159,6 @@ export default function MyTripsScreen({ navigation }) {
         <FlatList
           data={trips}
           keyExtractor={(trip) => trip.id}
-          ListHeaderComponent={
-            showAllMap && trips.length > 0 ? (
-              <TripMapView
-                destinations={allDestinations}
-                activities={allActivities}
-                height={230}
-                title="Carte de tous mes voyages"
-                style={styles.allTripsMap}
-              />
-            ) : null
-          }
           renderItem={({ item }) => (
             <TripCard
               trip={item}
@@ -319,26 +244,6 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  headerButtons: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  mapToggleBtn: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 12,
-  },
-  mapToggleText: {
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  allTripsMap: {
-    marginBottom: 4,
   },
   list: {
     paddingHorizontal: 20,
