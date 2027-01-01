@@ -18,6 +18,7 @@ import FavoriteButton from '../components/FavoriteButton';
 import DayRouteMap from '../components/trips/DayRouteMap';
 import ThemeToggleButton from '../components/ThemeToggleButton';
 import AddToTripSheet from '../components/trips/AddToTripSheet';
+import CreateTripScreen from './trips/CreateTripScreen';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
 import { useHomeTrips } from '../hooks/useHomeTrips';
@@ -397,6 +398,7 @@ export default function DestinationDetailScreen({ navigation, route }) {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [enrolledTripIds, setEnrolledTripIds] = useState([]);
   const [joiningTrip, setJoiningTrip] = useState(false);
+  const [editingTrip, setEditingTrip] = useState(false);
   const slideWidth = Math.max(windowWidth - 40, 240);
   const itineraryScrollRef = useRef(null);
   const [daySlider, setDaySlider] = useState({ key: null, index: 0 });
@@ -612,6 +614,17 @@ export default function DestinationDetailScreen({ navigation, route }) {
     );
   };
 
+  if (editingTrip && trip) {
+    return (
+      <CreateTripScreen
+        key={trip.id || 'edit-trip'}
+        initialTrip={trip}
+        onBack={() => setEditingTrip(false)}
+        onUpdated={() => setEditingTrip(false)}
+      />
+    );
+  }
+
   return (
     <View style={[styles.screen, { backgroundColor: theme.background }]}>
       <ScrollView
@@ -624,6 +637,12 @@ export default function DestinationDetailScreen({ navigation, route }) {
           <View style={[styles.heroHeader, { paddingTop: insets.top + 8 }]}>
             <IconButton name="arrow-back" onPress={() => navigation.goBack()} />
             <View style={styles.heroActions}>
+              {isTripOwner ? (
+                <IconButton
+                  name="create-outline"
+                  onPress={() => setEditingTrip(true)}
+                />
+              ) : null}
               <ThemeToggleButton />
               <FavoriteButton
                 active={isFavorite(destination.id)}
@@ -1364,49 +1383,51 @@ export default function DestinationDetailScreen({ navigation, route }) {
             <>
               <Pressable
                 onPress={
-                  isTripPast
-                    ? undefined
-                    : isTripOwner
+                  isTripOwner
+                    ? () => setEditingTrip(true)
+                    : isTripPast
                       ? undefined
                       : isEnrolled
                         ? confirmLeaveTrip
                         : handleJoinTrip
                 }
                 disabled={
-                  isTripPast || isTripOwner || joiningTrip
+                  isTripOwner ? false : isTripPast || joiningTrip
                 }
                 accessibilityRole="button"
                 accessibilityLabel={
-                  isTripPast
-                    ? 'Voyage terminé'
-                    : isTripOwner
-                      ? 'Votre voyage'
+                  isTripOwner
+                    ? 'Modifier le voyage'
+                    : isTripPast
+                      ? 'Voyage terminé'
                       : isEnrolled
                         ? 'Annuler l’inscription'
                         : 'Rejoindre le voyage'
                 }
                 style={[
                   styles.primaryButton,
-                  isTripPast || isTripOwner
-                    ? {
-                        backgroundColor: theme.surface,
-                        borderWidth: 1,
-                        borderColor: theme.border,
-                      }
-                    : isEnrolled
+                  isTripOwner
+                    ? { backgroundColor: theme.accent }
+                    : isTripPast
                       ? {
                           backgroundColor: theme.surface,
                           borderWidth: 1,
-                          borderColor: theme.danger,
+                          borderColor: theme.border,
                         }
-                      : { backgroundColor: theme.accent },
+                      : isEnrolled
+                        ? {
+                            backgroundColor: theme.surface,
+                            borderWidth: 1,
+                            borderColor: theme.danger,
+                          }
+                        : { backgroundColor: theme.accent },
                 ]}
               >
-                {joiningTrip ? (
+                {joiningTrip && !isTripOwner ? (
                   <ActivityIndicator
                     size="small"
                     color={
-                      isEnrolled || isTripOwner || isTripPast
+                      isEnrolled || isTripPast
                         ? theme.textSecondary
                         : theme.accentText
                     }
@@ -1415,17 +1436,19 @@ export default function DestinationDetailScreen({ navigation, route }) {
                   <Text
                     style={[
                       styles.primaryButtonText,
-                      isTripPast || isTripOwner
-                        ? { color: theme.textSecondary }
-                        : isEnrolled
-                          ? { color: theme.danger }
-                          : { color: theme.accentText },
+                      isTripOwner
+                        ? { color: theme.accentText }
+                        : isTripPast
+                          ? { color: theme.textSecondary }
+                          : isEnrolled
+                            ? { color: theme.danger }
+                            : { color: theme.accentText },
                     ]}
                   >
-                    {isTripPast
-                      ? 'Voyage terminé'
-                      : isTripOwner
-                        ? 'Votre voyage'
+                    {isTripOwner
+                      ? 'Modifier le voyage'
+                      : isTripPast
+                        ? 'Voyage terminé'
                         : isEnrolled
                           ? 'Annuler l’inscription'
                           : 'Rejoindre le voyage'}
