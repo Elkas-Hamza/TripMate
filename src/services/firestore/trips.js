@@ -12,6 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase';
+import { isTripPastDue } from '../../utils/trips';
 
 function tripsCollection() {
   return collection(getFirebaseDb(), 'trips');
@@ -100,12 +101,40 @@ export function subscribePublicTrips(onData, onError) {
   );
 }
 
+const pendingAutoCancels = new Set();
+
+async function autoCancelExpiredEnrollments(uid, enrollments) {
+  await Promise.all(
+    enrollments.map(async (enrollment) => {
+      const key = `${uid}/${enrollment.id}`;
+      if (pendingAutoCancels.has(key)) return;
+      pendingAutoCancels.add(key);
+      try {
+        const tripSnapshot = await getDoc(doc(tripsCollection(), enrollment.id));
+        if (tripSnapshot.exists() && !isTripPastDue(tripSnapshot.data())) return;
+        await deleteDoc(enrollment.ref);
+      } catch (error) {
+        console.warn('Annulation automatique de l’inscription impossible', error);
+      } finally {
+        pendingAutoCancels.delete(key);
+      }
+    })
+  );
+}
+
 export function subscribeUserEnrollments(uid, onData, onError) {
   return onSnapshot(
     collection(getFirebaseDb(), 'users', uid, 'enrolledTrips'),
-    (snapshot) => onData(snapshot.docs.map((enrollment) => enrollment.id)),
+    (snapshot) => {
+      onData(snapshot.docs.map((enrollment) => enrollment.id));
+      autoCancelExpiredEnrollments(uid, snapshot.docs);
+    },
     onError
   );
+}
+
+export async function leaveTrip(uid, tripId) {
+  await deleteDoc(doc(getFirebaseDb(), 'users', uid, 'enrolledTrips', tripId));
 }
 
 export async function enrollInTrip(uid, tripId) {
@@ -120,6 +149,9 @@ export async function enrollInTrip(uid, tripId) {
     }
     if (tripSnapshot.data().ownerId === uid) {
       throw new Error('Vous ne pouvez pas rejoindre votre propre voyage.');
+    }
+    if (isTripPastDue(tripSnapshot.data())) {
+      throw new Error('Ce voyage est terminé.');
     }
 
     const enrollmentSnapshot = await transaction.get(enrollmentRef);
