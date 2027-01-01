@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme/ThemeContext';
 import { useAuth } from '../context/AuthContext';
 import { useFavorites } from '../context/FavoritesContext';
+import { useTripPlanning } from '../context/TripPlanningContext';
 import { useCatalog } from '../hooks/useCatalog';
 import { useHomeTrips } from '../hooks/useHomeTrips';
 import { fetchTripWeather } from '../services/weather';
@@ -33,6 +34,7 @@ export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite } = useFavorites();
+  const { selectedTripId } = useTripPlanning();
   const { destinations, status: catalogStatus } = useCatalog();
   const { trips, loading: tripsLoading, error: tripsError } = useHomeTrips();
   const [category, setCategory] = useState(ALL_CATEGORIES);
@@ -40,7 +42,16 @@ export default function HomeScreen({ navigation }) {
   const firstName = user?.fullName?.split(' ')[0] || 'Voyageur';
   const initial = firstName.charAt(0).toUpperCase();
 
-  const homeTrip = useMemo(() => pickHomeTrip(trips, new Date()), [trips]);
+  // Priorité au voyage sélectionné (dernier créé ou ouvert), sinon voyage en cours / prochain.
+  const homeTrip = useMemo(() => {
+    const selectedTrips = selectedTripId
+      ? trips.filter((trip) => trip.id === selectedTripId)
+      : [];
+    return (
+      pickHomeTrip(selectedTrips, new Date()) ??
+      pickHomeTrip(trips, new Date())
+    );
+  }, [trips, selectedTripId]);
   const tripDestination = homeTrip
     ? resolveTripDestination(homeTrip.trip, destinations)
     : null;

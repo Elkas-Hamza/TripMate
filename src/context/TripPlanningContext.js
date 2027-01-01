@@ -186,6 +186,7 @@ function TripPlanningProviderInner({ userId, children }) {
         tripData.dayZones || {}
       );
 
+      // Récupère une photo pour chaque destination puis la stocke dans le voyage Firestore.
       const destinations = await attachPlacePhotos(tripData.destinations || []);
 
       const payload = {

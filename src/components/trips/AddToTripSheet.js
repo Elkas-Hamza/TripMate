@@ -1,12 +1,12 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useTheme } from '../../theme/ThemeContext';
 import {
   addDestinationToTrip,
   hasDestination,
   removeDestinationFromTrip,
 } from '../../services/firestore/tripDestinations';
+import { useTheme } from '../../theme/ThemeContext';
 import { formatTripRange } from '../../utils/date';
 import { parseTripDate } from '../../utils/trips';
 
