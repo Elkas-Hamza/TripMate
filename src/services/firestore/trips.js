@@ -12,7 +12,7 @@ import {
   where,
 } from 'firebase/firestore';
 import { getFirebaseDb } from '../firebase';
-import { isTripPastDue } from '../../utils/trips';
+import { isTripPastDue, tripsOverlapInTime } from '../../utils/trips';
 
 function tripsCollection() {
   return collection(getFirebaseDb(), 'trips');
@@ -173,7 +173,23 @@ export async function enrollInTrip(uid, tripId) {
   const tripRef = doc(tripsCollection(), tripId);
   const enrollmentRef = doc(db, 'users', uid, 'enrolledTrips', tripId);
 
-  return runTransaction(db, async (transaction) => {
+  const enrollmentsSnapshot = await getDocs(
+    collection(db, 'users', uid, 'enrolledTrips')
+  );
+  const otherTripIds = enrollmentsSnapshot.docs
+    .map((enrollment) => enrollment.id)
+    .filter((enrolledTripId) => enrolledTripId !== tripId);
+  const otherTrips = (
+    await Promise.all(
+      otherTripIds.map((enrolledTripId) =>
+        getDoc(doc(tripsCollection(), enrolledTripId)).catch(() => null)
+      )
+    )
+  )
+    .filter((snapshot) => snapshot?.exists())
+    .map((snapshot) => ({ ...snapshot.data(), id: snapshot.id }));
+
+  const joined = await runTransaction(db, async (transaction) => {
     const tripSnapshot = await transaction.get(tripRef);
     if (!tripSnapshot.exists() || tripSnapshot.data().isPublic !== true) {
       throw new Error('Ce voyage n’est plus disponible dans Explorer.');
